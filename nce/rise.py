@@ -12,11 +12,71 @@ import numpy as np
 
 from .limbs import JOINTS, Moment, Way, low
 from .rig import ARMS, CHEST, HIPS, LEGS, SIDE
-from .turns import UP, cross, ease, length, level, rot, turn_of, unit, vectors, yaw
+from .turns import UP, blend, cross, ease, length, level, rot, turn_of, unit, vectors, yaw
 
 LOOKS = 40  # so many moments of the way are checked beforehand
 MOST = 0.20  # metres that anything is lifted at most to keep it out of the floor
 LEFT = np.array([1.0, 0.0, 0.0])
+
+
+class Fold:
+    """The first bit of the way, from however it lies. Legs that lie crossed or on top of each other would go through each other if feet
+    and knees took the straight way to their places; so the joints turn there, and only at the end the places count"""
+
+    def __init__(self, rig, a, b):
+        self.rig = rig
+        self.on = [k for l in LEGS for k in (HIPS, l[0], l[1])]
+        self.bones = [k for l in LEGS for k in l[:3]]
+        self.ends = [R[self.on].transpose(0, 2, 1) @ R[self.bones] for R, _ in (a.pose(rig), b.pose(rig))]
+        self.off, self.round = np.zeros((2, 3)), np.zeros(2)
+        places, poles, _ = self.at(a, 0.0)
+        for s, l in enumerate(LEGS):  # at the beginning it must be exactly as it lies
+            n = unit(a.places[1 + s] - a.places[0] - a.turns[0] @ (rig.rest[l[0]] - rig.rest[HIPS]))
+            self.round[s] = np.arctan2(cross(poles[s], a.poles[s]) @ n, poles[s] @ a.poles[s])
+        self.off = a.places[1:3] - places
+
+    def at(self, m, u):
+        """-> where the ankles are, to which side the knees point, how the feet are turned"""
+        r, bent, O = self.rig.rest, blend(*self.ends, u), m.turns[0]
+        places, poles, turns = np.empty((2, 3)), np.empty((2, 3)), np.empty((2, 3, 3))
+        for s, (a, b, c, _) in enumerate(LEGS):
+            A = O @ bent[3 * s]
+            B = A @ bent[3 * s + 1]
+            H = m.places[0] + O @ (r[a] - r[HIPS])
+            K = H + A @ (r[b] - r[a])
+            places[s], turns[s] = K + B @ (r[c] - r[b]), B @ bent[3 * s + 2]
+            n = unit(places[s] - H)
+            k = K - H - n * ((K - H) @ n)
+            side = unit(cross(A @ self.rig.axes[a][:, 1], n))  # a stretched knee points nowhere, but the bone knows where it would go
+            poles[s] = rot(n * self.round[s] * (1 - u)) @ unit(k + side * max(0.0, 0.06 - length(k)), side)
+        return places, poles, turns
+
+    def bend(self, m, u):
+        """changes a moment that is `u` of this bit from its beginning"""
+        w = 1 - ease((u - 0.55) / 0.45)
+        between = [np.interp(u, self.when, a) for a in self.apart] if w < 1 else (0.0, 0.0)
+        places, poles, turns = self.at(m, ease(u))
+        for s in (0, 1):
+            m.poles[s] = rot(self.along(m, s, places) * between[s] * (1 - w)) @ poles[s]
+        m.places[1:3] += w * (places + self.off * (1 - ease(u)) - m.places[1:3])
+        m.turns[5:7] = blend(m.turns[5:7], turns, w)
+
+    def along(self, m, s, places):
+        """from the hip to the ankle"""
+        r = self.rig.rest
+        return unit(places[s] - m.places[0] - m.turns[0] @ (r[LEGS[s][0]] - r[HIPS]))
+
+    def look_ahead(self, way, long):
+        """how far the knees of the two ways point apart, followed back from the end, where they are one: so a knee never turns the long way"""
+        self.when, self.apart = np.linspace(0.5, 1, 20), np.zeros((2, 20))
+        for i, u in enumerate(self.when):
+            m = way.moment(u * long)
+            places, poles, _ = self.at(m, ease(u))
+            for s in (0, 1):
+                n = self.along(m, s, places)
+                p = m.poles[s] - n * (m.poles[s] @ n)
+                self.apart[s, i] = np.arctan2(cross(poles[s], p) @ n, poles[s] @ p)
+        self.apart = np.unwrap(self.apart[:, ::-1], axis=1)[:, ::-1]
 
 
 class Up:
@@ -27,7 +87,7 @@ class Up:
         self.rig, self.t = rig, 0.0
         # points of the skin that are watched, and what is changed when they are too low: 0 the hips, 1 to 4 where a foot or a hand is,
         # 5 to 8 to which side a knee or an elbow points
-        self.some = np.arange(len(rig.v))[:: max(1, len(rig.v) // 2500)]
+        self.some = np.arange(len(rig.v))[:: max(1, len(rig.v) // 1600)]
         main, x = rig.main[self.some], rig.v[self.some]
         self.group = np.zeros(len(x), int)
         for k, (a, b, c) in enumerate([l[:3] for l in LEGS] + [a[1:] for a in ARMS]):
@@ -189,6 +249,8 @@ class Up:
         """a smooth way through all moments"""
         M = self.moments
         self.way = Way(self.rig, self.times, M)
+        self.fold = Fold(self.rig, M[0], M[1])
+        self.fold.look_ahead(self.way, self.times[1])
         self.hops = []  # a foot or a hand that is put somewhere else goes there through the air
         for a, b, t0, t1 in zip(M, M[1:], self.times, self.times[1:]):
             for k in range(1, 5):
@@ -203,6 +265,8 @@ class Up:
         """the pose after t seconds. raw: as a moment"""
         t = min(max(t, 0.0), self.long)
         m = self.way.moment(t)
+        if t < self.times[1]:
+            self.fold.bend(m, t / self.times[1])
         for k, t0, t1, high in self.hops:
             if t0 < t < t1:
                 m.places[k] += high * np.sin(np.pi * (t - t0) / (t1 - t0)) ** 2
@@ -222,20 +286,21 @@ class Up:
         return R, h
 
     def from_up(self, m, k):
-        """how far a knee or an elbow is from pointing up, as a turn round the line from hip to ankle; None if that line is upright itself"""
+        """the line from hip to ankle, or shoulder to wrist; how far the knee or elbow is from pointing up, as a turn round that line; and
+        how much that means: nothing if the line is upright itself"""
         S = m.places[0] + m.turns[2 * (k > 1)] @ (self.rig.rest[JOINTS[k][0]] - self.rig.rest[HIPS])
         d = unit(m.places[1 + k] - S)
         e = UP - d * d[1]
-        return d, np.arctan2(cross(m.poles[k], e) @ d, m.poles[k] @ e) if length(e) > 0.15 else np.nan
+        flat = np.clip((length(e) - 0.15) / 0.35, 0, 1)
+        return d, np.arctan2(cross(m.poles[k], e) @ d, m.poles[k] @ e) if flat else np.nan, flat
 
     def clear(self):
         """what is too low is lifted, softly before and after"""
         rig, t = self.rig, np.linspace(0, self.long, LOOKS)
-        ways = np.array([[self.from_up(m, k)[1] for k in range(4)] for m in (self.at(s, True) for s in t)])
+        ways, flat = np.moveaxis([[self.from_up(m, k)[1:] for k in range(4)] for m in (self.at(s, True) for s in t)], 2, 0)
         for k in range(4):  # without jumps from one half turn to the other
             ok = np.isfinite(ways[:, k])
-            ways[ok, k] = np.unwrap(ways[ok, k])
-            ways[~ok, k] = 0
+            ways[:, k] = np.interp(t, t[ok], np.unwrap(ways[ok, k])) if ok.any() else 0
         for _ in range(6):
             under = np.zeros((LOOKS, 9))
             for i in range(LOOKS):
@@ -254,7 +319,7 @@ class Up:
             self.lift = np.minimum(self.lift + need, MOST)
             for k in range(4):  # a knee or an elbow swings up, always round the same way
                 way = ways[:, k] - 2 * np.pi * np.round(ways[self.lift[:, 5 + k].argmax(), k] / (2 * np.pi))
-                self.swing[:, k] = np.clip(way, -9 * self.lift[:, 5 + k], 9 * self.lift[:, 5 + k])
+                self.swing[:, k] = flat[:, k] * np.clip(way, -9 * self.lift[:, 5 + k], 9 * self.lift[:, 5 + k])
         self.under = under
 
     def run(self, dt):

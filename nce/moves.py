@@ -85,7 +85,7 @@ class Maker:
             beat(0.0, 0.06 * apart, 0 * apart, 0.025, -1.0),
             beat(0.5 * far, over, 0 * apart, 0.05, 0.0),
         ]
-        return (0.0, 0.55, 1.1, 1.65, 2.2), [*m, m[0]], True
+        return (0.0, 0.55, 1.1, 1.65, 2.2), [m[2], m[3], m[0], m[1], m[2]], True
 
     def bow(self):
         s = self.moment()
