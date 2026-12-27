@@ -19,6 +19,7 @@ from nce.body import without_sheets
 from nce.engine import FADE
 from nce.limbs import Fade
 from nce.rig import ARMS, CHEST, HIPS, LEGS, SPINE
+from nce.rise import depth
 from nce.many import Skin, joints
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
@@ -396,6 +397,29 @@ def test_nobody_lies_there_for_long(who="alex"):
             lay.append((len(seen) - seen.index("lying")) * DT if "lying" in seen else 0.0)
         print(f"      {name}: lies there for {', '.join(f'{t:.1f}' for t in lay)} s")
         assert max(lay) < 5, name
+    e.boxes([])
+
+
+def test_who_lies_on_something_rests_on_it(who="alex"):
+    """thrown over a bench and lying on it with a part of the body, nobody drops through it when they begin to get up"""
+    e, c = fresh(who), character(who)
+    box, deeper = [0, 0.225, 1.3, 1.6, 0.45, 0.4, 0], []
+    within = lambda: float(depth(c.skin(e.turns, e.places)[::5], np.array([box])))
+    for angle, facing in ((0.0, 0.0), (0.3, 2.0), (-0.3, 4.0), (0.0, 3.1)):
+        e.boxes([box])
+        e.place(0, 0, facing)
+        shove(e, 800, angle)
+        lay, k = 0.0, 0
+        while e.state != "getting up" and k < 20 / DT:
+            lay, k = within() if e.state == "lying" else lay, k + 1
+            e.step(DT)
+        drop = []
+        while e.state == "getting up" and len(drop) < 0.25 / DT:
+            drop.append(within() - max(0.0, lay))
+            e.step(DT)
+        deeper += [max(drop, default=0.0)]
+    print(f"      in the first quarter of a second at most {', '.join(f'{100 * max(0, d):.1f}' for d in deeper)} cm deeper in the bench than it lay")
+    assert max(deeper) < 0.06
     e.boxes([])
 
 

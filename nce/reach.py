@@ -9,7 +9,7 @@ import numpy as np
 from .many import dots, units
 from .rig import ARMS, CHEST, HEAD, LEGS, NECK, SIDE
 
-FAR = 40  # directions ahead, and as many behind
+FAR = 28  # directions ahead, and as many behind
 LONG = 0.5, 0.75, 0.97  # how far stretched
 TURNS = -1.6, -0.8, 0.0, 0.8, 1.6  # how far the elbow is turned aside
 STEP = 0.30  # metres that an elbow or a finger tip moves at most from one moment to the next
@@ -124,12 +124,12 @@ class Arms:
             now = slice(k, k + 2)
             c, g, wide = self.in_the_way(s, every, R[now], P[now], other=None if other is None else other[now])
             if walls:
-                yield 2
+                yield 1.5
                 C, at = R[now, CHEST], P[now, CHEST] + R[now, CHEST] @ (self.rig.rest[ARMS[s][1]] - self.rig.rest[CHEST])
                 c = c + np.maximum(0.0, walls(at[:, None, None] + every[:, [2, 0, 3]] @ C.swapaxes(1, 2)[:, None])).max(2)
             cost += list(c)
             gaps += list(g)
-            yield 2
+            yield 1.5
         cost = np.array(cost, "f4")
         moves = self.moves[s]
         ends = [self.move(p[None], every[:count])[0] for p in (first, last)]
@@ -155,7 +155,7 @@ class Arms:
             sums = new
             came.append(back)
             if k % 2 == 0:
-                yield 3
+                yield 2
         ways = [count + 1]
         for back in came[::-1]:
             ways.append(int(back[ways[-1]]))

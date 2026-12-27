@@ -24,9 +24,9 @@ from .reach import Arms, pose, smooth
 from .rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
 from .turns import UP, cross, length, level, quats, rot, unit, vectors, yaw
 
-REST, THOUGHT = 1.5, 150  # seconds that somebody lies there at least, and milliseconds of thinking in each of them
-PATIENCE, LONGER, BAD = 2.6, 3.6, 0.05  # seconds after which the best way found so far is taken, and if it is as bad as that
-LONGEST = 4.3  # seconds after which nobody lies there any longer, however long it took them to come to rest
+REST, THOUGHT = 1.5, 100  # seconds that somebody lies there at least, and milliseconds of thinking in each of them
+PATIENCE, LONGER, BAD = 2.6, 4.2, 0.05  # seconds after which the best way found so far is taken, and if it is as bad as that
+LONGEST, WORST = 4.3, 4.8  # seconds after which nobody lies there any longer, however long it took to come to rest, and if the way is bad
 EARLY, LATER = 26, 22  # so many moments of the first bit of the way, and of the rest, are checked beforehand
 LOOKS = EARLY + LATER
 MOST = 0.35  # metres that anything is lifted at most to keep it out of the floor
@@ -46,10 +46,12 @@ ROUNDS = 12  # so often what is in the way is pushed a little farther
 WAYS = 6  # so many of them are looked at closely, if the first ones do not go well
 UNKNOWN = 0.04  # what one thinks of a way that has not been looked at: it is, if the others are worse
 FINE = 0.03  # a route as good as this is taken at once
-LAID = "name times long looks near soft moments spot lift swing spread tilt way fold hops carry".split()  # what `lay` sets
+LAID = "name times long looks near soft edge moments spot lift swing spread tilt way fold hops carry".split()  # what `lay` sets
 ROUTES, SAMPLES, KNOTS = 5, 15, 11  # so many ways and directions are tried, at so many moments each; moments for which the arms look for a way
+ASIDE, APART = np.cos(0.6), 0.45  # another way to try is turned at least so far from the ones before, or begins so far from them
 SIDES, AT_ONCE, LOOKED = 24, 48, 8  # directions to get up in; so many places are held against the things around in one piece, in so many pieces
 FLESHY, TILT = 0.006, 0.35  # metres that flesh gives way under more than twice the pressure; radians that the body is tilted at most to rest
+SLOPE = 0.15  # metres beside a thing in which somebody who lay on it comes down
 LOOSE = 0.05  # metres that a leg which is drawn in may lift the trunk; what is deeper is lifted itself
 HASTE = 3.0  # metres a second: nobody who gets up moves a hand or a foot faster
 ROUND = 0.13  # metres from the floor to the middle of a body that rolls over
@@ -257,14 +259,27 @@ class Routes:
         for name, made in (("back", self.from_back()), ("belly left", self.from_belly(0)), ("belly right", self.from_belly(1))):
             times, moments, carry = made
             R, h = Many.of(moments).pose(rig)
-            P = joints(rig, R, h)[:, : LEGS[1][3] + 1]
-            P[:, HEAD] += turn(R[:, HEAD], self.head)
+            P = self.outline(R, joints(rig, R, h))
             turned = np.stack([np.concatenate((m.turns, m.frames(rig))) for m in moments])
             self.all[name] = times, moments, turned, R[0], P, carry
+
+    def outline(self, R, P):
+        """places all over the body that need as much room as flesh around the bones: the joints, the middle of the head and of the fingers"""
+        out = P[:, [*range(LEGS[1][3] + 1), *(e[1] for e in self.ends[2:])]]
+        out[:, HEAD] += turn(R[:, HEAD], self.head)
+        for k, (_, wrist, tip) in enumerate(self.ends[2:]):
+            far = P[:, tip] - P[:, wrist]
+            out[:, k - 2] += far * np.maximum(0.0, 1 - (FLESH - 0.02) / np.sqrt(dots(far, far)))[:, None]
+        return out
 
     def lowest(self, R, P):
         """how low the skin comes in every moment, for each of the things that can be changed"""
         return np.minimum.reduceat(self.skin.heights(R, P), self.starts, 1)
+
+    def above(self, R, P, props, on=1.0):
+        """how high the trunk and the legs are above the things that the body lies on. on: how much these still count"""
+        x = self.skin.points(R, P, self.bears)
+        return np.minimum.reduceat(x[..., 1] - on * ground(x, props), [0, np.searchsorted(self.group[self.bears], 1)], 1).T
 
     def centre(self, R, P):
         """where the weight is"""
@@ -388,10 +403,14 @@ class Up:
         self.routes, self.rig, self.t, self.lain, self.rested, self.since = routes, routes.rig, 0.0, 0.0, rested, since
         self.lies, self.first = (R, hips), Moment.of(self.rig, R, hips)
         self.lying = np.concatenate((self.first.turns, self.first.frames(self.rig)))
-        self.deep = float(routes.lowest(R[None], self.rig.joints(R, hips)[None]).min())  # so far it lies in the floor
-        fingers = routes.fingers  # how they lie now fades
+        P, fingers = self.rig.joints(R, hips), routes.fingers  # how they lie now fades
         self.curl = vectors(R[self.rig.up[fingers]].transpose(0, 2, 1) @ R[fingers]) if fingers else None
-        self.things = np.array(walls_solid(around(things, hips, NEAR, len(things)), self.rig.joints(R, hips))).reshape(-1, 7)
+        self.things = np.array(walls_solid(around(things, hips, NEAR, len(things)), P)).reshape(-1, 7)
+        x = routes.skin.points(R[None], P[None], routes.bears)[0]
+        on = [abs(x[ground(x, b[None]) > 0.9 * (b[1] + b[4] / 2), 1] - b[1] - b[4] / 2) for b in self.things]
+        self.props = np.array([b for b, far in zip(self.things, on) if (far < 0.05).any()])  # things that trunk or legs lie on
+        low = routes.above(R[None], P[None], self.props) if len(self.props) else routes.lowest(R[None], P[None])
+        self.deep = float(low.min())  # so far it lies in the floor
         self.best = np.inf, None, None  # how bad it is, the way, and what `clear` found for it
         self.long, self.ready, self.due, self.work = np.inf, False, 0.0, self.plan(self.things)
 
@@ -432,7 +451,8 @@ class Up:
 
     @property
     def late(self):
-        return self.lain > min(PATIENCE if self.best[0] < BAD else LONGER, LONGEST - self.since)
+        good = self.best[0] < BAD
+        return self.lain > min(PATIENCE if good else LONGER, (LONGEST if good else WORST) - self.since)
 
     def think(self, much=np.inf):
         """thinks about the way for so many more milliseconds. They are what the pieces usually take, not measured: the same everywhere, and
@@ -459,6 +479,7 @@ class Up:
         gap = abs(self.looks[:, None] - self.looks)
         soft = np.maximum(0.0, 0.4 - gap)
         self.near, self.soft = gap < 0.15, soft / soft.sum(1, keepdims=True)
+        self.edge = eases(self.looks / 0.3) * eases((self.long - self.looks) / 0.3)
         M = self.moments = [self.first] + [Moment(Y @ m.turns, m.places @ Y.T + at, m.poles @ Y.T, m.toes, m.twist, m.shrug) for m in moments]
         x = M[-1].places[0] - Y @ self.rig.J[HIPS]
         self.spot = float(x[0]), float(x[2]), float(psi)
@@ -498,8 +519,10 @@ class Up:
         t, routes, worst, other = np.linspace(0, self.times[1], KNOTS), self.routes, 0.0, None
         m = self.changed(self.plain(t, arms=False), t)
         R, _, P = self.pose(m, t)
-        walls = (lambda points: depth(points[..., None, :], self.things) + THICK[6:9]) if len(self.things) else None
-        yield 8
+        low, high = P[:, CHEST].min(0), P[:, CHEST].max(0)
+        near = np.array(around(self.things, 0.5 * (low + high), 0.5 * length(high - low) + 1.0, len(self.things)))  # no arm gets any farther
+        walls = (lambda points: depth(points[..., None, :], near) + THICK[6:9]) if len(near) else None
+        yield 4
         for s in sorted((0, 1), key=lambda s: P[0, ARMS[s][1], 1]):
             poses, bad = yield from routes.arms.way(s, *self.fold.arms[s], R, P, walls, other)
             self.fold.reached[s] = smooth(poses)
@@ -509,8 +532,7 @@ class Up:
     def choose(self, things):
         """some ways, directions and places to begin with: as little turning as possible, and nothing that stands around in the way"""
         R, hips = self.lies
-        P = self.rig.joints(R, hips)[: LEGS[1][3] + 1]
-        P[HEAD] += R[HEAD] @ self.routes.head
+        P = self.routes.outline(R[None], self.rig.joints(R, hips)[None])[0]
         first = "belly left" if R[CHEST][1, 0] > 0 else "belly right"  # the leg that lies higher goes first
         ways, Y = np.arange(SIDES) * 2 * np.pi / SIDES, np.stack([yaw(2 * np.pi * k / SIDES) for k in range(SIDES)])
         near = [(0.0, 0.0)] + [(d * np.sin(a), d * np.cos(a)) for d in (0.2, 0.4, 0.7, 1.0) for a in np.arange(8) * np.pi / 4] * bool(len(things))
@@ -534,21 +556,34 @@ class Up:
         begins = {(name, k): self.routes.all[name][4][0, few] @ Y[k].T for name in ("back", first) for k in range(SIDES)}
         deep = depth(np.stack([begins[o[1], round(o[2] * SIDES / (2 * np.pi))] + o[3] for o in options]), things)
         options = [options[k] for k in np.flatnonzero(deep < -0.5 * FLESH)] or [options[deep.argmin()]]
-        best, free, share = (np.inf, None), [], np.linspace(0, 1, 8)[:, None]
+        free, tight = [], []
         for k in range(0, min(len(options), LOOKED * AT_ONCE), AT_ONCE):
             yield 4
-            some, points = options[k : k + AT_ONCE], []
-            for _, name, psi, at, _ in some:
-                way = self.routes.all[name][4] @ yaw(psi).T + at
-                line = (P[HIPS] * (1 - share) + way[0, HIPS] * share) * [1, 0, 1] + [0, 0.3, 0]  # not through a wall
-                points.append(np.concatenate((*way, 0.5 * (P + way[0]), line)))  # and on the way from lying to the first moment
-            size = max(len(p) for p in points)
-            deep = depth(np.stack([np.concatenate((p, p[: size - len(p)])) for p in points]), things)
-            best = min(best, (deep.min(), k + deep.argmin()))
-            free += [o for o, d in zip(some, deep) if d < -FLESH]
+            self.sort_out(options[k : k + AT_ONCE], P, free, tight)
             if len(free) >= ROUTES:
-                break
-        return free[:ROUTES] or [options[best[1]]]
+                return free[:ROUTES]
+        # where there is too little room those that come closest to it, a small step to one side or turned a little
+        aside = [(a, b, c) for a in (-0.12, 0, 0.12) for b in (-0.12, 0, 0.12) for c in (-0.13, 0, 0.13)]
+        for _, (cost, name, psi, at, over) in distinct([], tight)[: ROUTES - len(free)]:
+            yield 3
+            self.sort_out([(cost + 12 * np.hypot(a, b), name, psi + c, at + [a, 0, b], over) for a, b, c in aside], P, free, tight)
+        return [o for _, o in distinct([(-FLESH, o) for o in free], tight)]
+
+    def sort_out(self, options, P, free, tight):
+        """holds some of the options against the things around: which of them are free from lying to standing, and how deep the others are"""
+        share, points = np.linspace(0, 1, 8)[:, None], []
+        for _, name, psi, at, _ in options:
+            way = self.routes.all[name][4] @ yaw(psi).T + at
+            line = (P[HIPS] * (1 - share) + way[0, HIPS] * share) * [1, 0, 1] + [0, 0.3, 0]  # not through a wall
+            points.append((np.concatenate((*way, line)), 0.5 * (P + way[0])))
+        size = max(len(p) for p, _ in points)
+        deep = depth(np.stack([np.concatenate((p, p[: size - len(p)])) for p, _ in points]), self.things)
+        halfway = depth(np.stack([p for _, p in points]), self.things) - 0.7 * FLESH  # who lies against something comes from there
+        for o, d in zip(options, np.maximum(deep, halfway)):
+            if d >= -FLESH:
+                tight.append((float(d), o))
+            elif all(another(o, p) for p in free):
+                free.append(o)
 
     # ---- between the moments ----
     def plain(self, t, arms=True):
@@ -627,11 +662,13 @@ class Up:
                 R[:, j] = R[:, self.rig.up[j]] @ curl[:, k]
         # it rests on the floor, whatever it does: on the lowest point of trunk and legs, once these are drawn in
         P = joints(self.rig, R, h)
-        low = self.routes.lowest(R, P)
-        legs = low[:, [1, 2, 5, 6]].min(1)
-        every = low
-        self.over_legs = np.maximum(low[:, 0] - legs - LOOSE - 0.4 * self.fold.limbs(np.minimum(t / self.times[1], 1)), 0.0) * (t < self.times[1])
-        low = np.minimum(low[:, 0], legs)
+        every = self.routes.lowest(R, P)
+        if len(self.props):
+            low, legs = self.routes.above(R, P, self.props, 1 - eases((t[:, None] / self.times[1] - 0.7) / 0.3))
+        else:
+            low, legs = every[:, 0], every[:, [1, 2, 5, 6]].min(1)
+        self.over_legs = np.maximum(low - legs - LOOSE - 0.4 * self.fold.limbs(np.minimum(t / self.times[1], 1)), 0.0) * (t < self.times[1])
+        low = np.minimum(low, legs)
         by = np.where(t < self.times[1], self.deep * (1 - eases(t / 0.8)) - low, np.minimum(-low, 0.0))
         h[:, 1] += by
         P[:, :, 1] += by[:, None]
@@ -649,9 +686,10 @@ class Up:
         t = self.looks[self.looks < self.times[1]][::2]
         plain = self.plain(t)
         for _ in range(2):
-            yield 3
             R, _, P = self.pose(self.changed(plain, t), t)
+            yield 2
             self.rest(R, P, t)
+            yield 4
 
     def clear(self, laid):
         """what is too low is lifted, softly before and after. Pauses three times in every look at the whole way, and remembers the best one"""
@@ -706,7 +744,8 @@ class Up:
             return deep, where, way
         points = P[:, [j for limb in self.routes.ends for j in limb] + [HIPS, CHEST, HEAD]]
         points[:, -1] += turn(R[:, HEAD], self.routes.head)
-        far, out = inside(points, self.things)
+        roots = P[:, [j for j in ROOTS for _ in range(3)] + [HIPS, CHEST, HEAD]]
+        far, out = inside(points, self.things, roots)
         far, every = far + THICK, np.arange(len(P))
         for k in range(4):
             i = 3 * k + far[:, 3 * k : 3 * k + 3].argmax(1)
@@ -715,18 +754,16 @@ class Up:
         return np.maximum(0.0, deep - np.maximum(0.0, deep[0]) * np.maximum(0.0, 1 - t / self.times[1])[:, None]), where, way
 
     def softly(self, a):
-        """what is needed at some moments comes and goes gently before and after; nothing at the beginning and at the end"""
+        """what is needed at some moments comes and goes gently before and after; nothing at the beginning and at the end, and no jerk there"""
         a[[0, -1]] = 0
-        a = np.tensordot(self.soft, a, 1)
-        a[[0, -1]] = 0
-        return a
+        return np.tensordot(self.soft, a, 1) * self.edge.reshape(-1, *[1] * (a.ndim - 1))
 
     def rest(self, R, P, t):
         """tilts the body on its first bit of the way until it rests: until the middle of the pressure under it is below its weight. Flesh gives
         way softly, so what is a little higher than the lowest point carries a little less"""
         n, routes = len(t), self.routes
         x = routes.skin.points(R, P, routes.bears)
-        y = x[..., 1]
+        y = x[..., 1] - (ground(x, self.props) if len(self.props) else 0.0)
         x = (x - routes.centre(R, P)[:, None])[..., [0, 2]]
         by = np.zeros((n, 2))  # how much every metre away from the weight goes up
         for _ in range(8):
@@ -767,18 +804,51 @@ def turned(by, v):
     return turn(rots(by), v)
 
 
-def inside(P, boxes):
-    """many points, ... x 3 -> how deep each one is in the box in which it is deepest, less than 0 if outside, and the level way out"""
+def another(o, p):
+    """is one option for getting up really another way than the other one?"""
+    return o[1] != p[1] or np.cos(o[2] - p[2]) < ASIDE or np.hypot(*(o[3] - p[3])[[0, 2]]) > APART
+
+
+def distinct(first, tight):
+    """a few options that differ, those with the most room first; each as how deep it is in something and what it is"""
+    for d, o in sorted(tight, key=lambda t: t[0]):
+        if len(first) >= ROUTES:
+            break
+        if all(another(o, p) for _, p in first):
+            first = [*first, (d, o)]
+    return first
+
+
+def inside(P, boxes, roots):
+    """many points, ... x 3 -> how deep each one is in the box in which it is deepest, less than 0 if outside, and the level way out: on the side
+    of its root, where the limb begins. Out on the other side of a thin thing it would go through it. The way out is as long as it is farther
+    than the point is deep"""
     x, y, z, w, h, d, turn = boxes.T
     c, s, a, b = np.cos(turn), np.sin(turn), P[..., None, 0] - x, P[..., None, 2] - z
     a, b = c * a - s * b, s * a + c * b
+    e, f = roots[..., None, 0] - x, roots[..., None, 2] - z
+    e, f = c * e - s * f, s * e + c * f
     u, v = w / 2 - abs(a), d / 2 - abs(b)
     deep = np.minimum(np.minimum(u, v), h / 2 - abs(P[..., None, 1] - y))
     i = deep.argmax(-1)[..., None]
     pick = lambda q: np.take_along_axis(np.broadcast_to(q, deep.shape), i, -1)[..., 0]
-    first, a, b = pick(u) < pick(v), np.sign(pick(a)), np.sign(pick(b))
-    out = np.where(first, a * pick(c), b * pick(s)), 0 * a, np.where(first, -a * pick(s), b * pick(c))
-    return pick(deep), np.stack(out, -1)
+    a, b, w, d, e, f = (pick(q) for q in (a, b, w / 2, d / 2, e, f))
+    most, c, s = pick(deep), pick(c), pick(s)
+    a_to, b_to = (np.sign(np.where((abs(r) > half) & (most > 0.005), r, p)) for r, half, p in ((e, w, a), (f, d, b)))
+    u, v = w - a * a_to, d - b * b_to
+    first = u < v
+    out = np.stack((np.where(first, a_to * c, b_to * s), 0 * a, np.where(first, -a_to * s, b_to * c)), -1)
+    return most, out * np.clip(np.minimum(u, v) / np.maximum(most, 0.01), 1, 4)[..., None]
+
+
+def ground(P, boxes):
+    """how high the things are that many points lie on, ... x 3; 0: the floor. They end in a slope, so that nobody drops from them at once. A
+    point far below the top is beside a thing and not on it"""
+    x, y, z, w, h, d, turn = boxes.T
+    c, s, a, b = np.cos(turn), np.sin(turn), P[..., None, 0] - x, P[..., None, 2] - z
+    out = np.maximum(abs(c * a - s * b) - w / 2, abs(s * a + c * b) - d / 2)
+    top = (y + h / 2) * (1 - eases(out / SLOPE))
+    return (top * eases((P[..., None, 1] / np.maximum(top, 0.01) - 0.5) / 0.35)).max(-1)
 
 
 def depth(P, boxes):
