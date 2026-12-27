@@ -30,6 +30,8 @@ An ordinary glTF 2.0 file with a skinned mesh. Nothing special is required: the 
 
 The skin should be closed, because the weight of each part of the body is taken from it.
 
+Parts of the mesh that use the same accessors share their points. They are read once, in the order of the file, so `nce.load(path).file_points` has as many as the file, and point 100 is the same one for the engine and for whoever draws the file.
+
 ### Hair
 
 Optional, beside `roles` in `extras.neural_character`. A file without it has no hair.

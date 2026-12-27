@@ -191,7 +191,8 @@ class Rig:
         if more is not None:
             t = (self.v - self.rest[more]) @ unit(self.rest[one[0]] - self.rest[more]) / length(self.rest[one[0]] - self.rest[more])
             a |= (self.main == more) & (t > 0.6)
-        i, k = np.flatnonzero(a)[::3], np.flatnonzero(b)[::3]
+        some = max(1, len(self.v) // 8000)  # of a dense skin every second or third point is enough
+        i, k = np.flatnonzero(a)[::some], np.flatnonzero(b)[::some]
         if not len(i) or not len(k):
             return 9.0
         x, y = self.skin(R, P, i), self.skin(R, P, k)

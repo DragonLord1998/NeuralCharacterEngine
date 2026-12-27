@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 
 import nce
 from nce import roles
+from nce.gltf import Glb
 from nce.motion import Motion, matrices
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -100,6 +101,22 @@ def test_turned_and_in_centimetres(who="alex"):
     turn, roles = np.diag([-1.0, 1.0, -1.0]), {r: c.names[j] for r, j in c.roles.items()}
     d = nce.Character(c.names, list(c.parent), c.file_joints @ turn.T * 100, c.file_points @ turn.T * 100, c.faces, c.bones, c.weights, roles)
     assert np.abs(d.points - c.points).max() < 1e-6 and np.abs(d.joints - c.joints).max() < 1e-6
+
+
+def test_points_as_in_the_file():
+    """parts that share their points in the file share them here too, and every triangle lies where the file has it"""
+    for who, count in (("alex", 24201), ("sam", 14824)):
+        c, g = nce.load(EXAMPLES / f"{who}.glb"), Glb(EXAMPLES / f"{who}.glb")
+        pieces = [q for m in g.json["meshes"] for q in m["primitives"]]
+        lists = list(dict.fromkeys(q["attributes"]["POSITION"] for q in pieces))
+        assert len(c.points) == len(c.uv) == len(c.bones) == len(c.weights) == count == sum(g.json["accessors"][i]["count"] for i in lists)
+        assert len(c.parts) == len(pieces) and c.parts[-1][2] == len(c.faces)
+        assert np.allclose(c.file_points, np.concatenate([g.array(i) for i in lists]) @ c.facing.T * c.scale)
+        for q, (_, a, b) in zip(pieces, c.parts):
+            for name, mine in (("POSITION", c.file_points), ("TEXCOORD_0", c.uv)):
+                want = g.array(q["attributes"][name])[g.array(q["indices"]).astype(int)].astype(float)
+                want = want @ c.facing.T * c.scale if name == "POSITION" else want
+                assert np.allclose(mine[c.faces[a:b]].reshape(want.shape), want), (who, name)
 
 
 def test_hair():

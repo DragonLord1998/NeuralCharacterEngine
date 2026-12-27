@@ -177,7 +177,7 @@ def load(path, roles=None):
     used = sorted({j for s in d["skins"] for j in s["joints"]})
     own = {j: k for k, j in enumerate(used)}
     P, B, W, F, T, parts, looks, n = [], [], [], [], [], [], {}, 0
-    bind = {}
+    bind, begins = {}, {}  # begins: where the points of a primitive lie in the one list; several primitives may share theirs
     for i, node in enumerate(nodes):
         if "mesh" not in node or "skin" not in node:
             continue
@@ -193,18 +193,21 @@ def load(path, roles=None):
             a = q["attributes"]
             if q.get("mode", 4) != 4 or "JOINTS_0" not in a:
                 continue
-            x, b, w = g.array(a["POSITION"]), g.array(a["JOINTS_0"]).astype(int), g.array(a["WEIGHTS_0"]).astype(float)
-            f = g.array(q["indices"]).astype(np.int64) if "indices" in q else np.arange(len(x))
+            shared = (node["skin"], *sorted(a.items()))
+            if shared not in begins:
+                begins[shared] = n
+                x = g.array(a["POSITION"])
+                P.append(x)
+                T.append(g.array(a["TEXCOORD_0"]) if "TEXCOORD_0" in a else np.zeros((len(x), 2)))
+                B.append(np.array([own[j] for j in s["joints"]])[g.array(a["JOINTS_0"]).astype(int)])
+                W.append(g.array(a["WEIGHTS_0"]).astype(float))
+                n += len(x)
+            f = g.array(q["indices"]).astype(np.int64) if "indices" in q else np.arange(d["accessors"][a["POSITION"]]["count"])
             name = d["materials"][q["material"]].get("name", "") if "material" in q else ""
             size = sum(len(k) for k in F)
             parts.append((name or f"part {len(parts)}", size, size + len(f) // 3))
             looks[parts[-1][0]] = look(g, q.get("material"))
-            P.append(x)
-            T.append(g.array(a["TEXCOORD_0"]) if "TEXCOORD_0" in a else np.zeros((len(x), 2)))
-            B.append(np.array([own[j] for j in s["joints"]])[b])
-            W.append(w)
-            F.append(f.reshape(-1, 3) + n)
-            n += len(x)
+            F.append(f.reshape(-1, 3) + begins[shared])
     joints = np.array([(bind[j] if j in bind else place(j))[:3, 3] for j in used])
 
     def above(j):  # the next bone up that belongs to the skeleton
