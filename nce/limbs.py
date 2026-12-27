@@ -11,6 +11,7 @@ from .rig import ARMS, CHEST, HEAD, HIPS, LEGS, NECK, SIDE, SPINE
 from .turns import UP, bend, blend, cross, ease, length, level, quats, rot, turn_of, twist_of, unit
 
 JOINTS = [l[:3] for l in LEGS] + [a[1:] for a in ARMS]  # hip, knee, ankle; shoulder, elbow, wrist
+REST = dict(places=(5, 3), toes=(2,), twist=(8,), shrug=(2, 3))  # what a moment has besides turns
 
 
 class Moment:
@@ -110,30 +111,35 @@ def low(rig, bones, R):
 class Way:
     """a movement through some moments, each at its time"""
 
-    def __init__(self, rig, times, moments, loop=False):
+    def __init__(self, rig, times, moments, loop=False, turns=None):
+        """turns: those of every moment and the frames of its limbs, if they are known already"""
         self.rig, self.times, self.moments = rig, np.asarray(times, float), moments
         self.long = float(self.times[-1])
         # knees and elbows go round with the whole leg or arm; a side to point to would jump when it is passed on the way
-        turns = np.stack([quats(np.concatenate((m.turns, m.frames(rig)))) for m in moments])
+        turns = quats(np.concatenate([np.concatenate((m.turns, m.frames(rig))) for m in moments]) if turns is None else np.concatenate(turns))
+        turns = turns.reshape(len(moments), -1, 4)
         for k in range(1, len(turns)):
             turns[k] = np.where((turns[k] * turns[k - 1]).sum(-1, keepdims=True) < 0, -turns[k], turns[k])
         # one more moment at both ends: the same, so that it begins and ends without a jolt, or of the round before and after
         t = np.r_[self.times[0] - 0.2, self.times, self.long + 0.2]
+        before, after = (turns[-2], turns[1]) if loop else (turns[0], turns[-1])
         if loop:
             t[0], t[-1] = self.times[-2] - self.long, self.long + self.times[1]
-
-        def line(a):
-            ends = (a[-2:-1], a[1:2]) if loop else (a[:1], a[-1:])
-            if loop and a is turns:
-                ends = [np.where((e * o).sum(-1, keepdims=True) < 0, -e, e) for e, o in zip(ends, (a[:1], a[-1:]))]
-            return PchipInterpolator(t, np.concatenate((ends[0], a, ends[1])))
-
-        put = lambda name: line(np.stack([getattr(m, name) for m in moments]))
-        self.turning, self.rest = line(turns), {k: put(k) for k in ("places", "toes", "twist", "shrug")}
+            before, after = (np.where((e * o).sum(-1, keepdims=True) < 0, -e, e) for e, o in ((before, turns[0]), (after, turns[-1])))
+        rest = np.stack([np.concatenate([getattr(m, k).ravel() for k in REST]) for m in moments])
+        ends = (rest[-2], rest[1]) if loop else (rest[0], rest[-1])
+        rows = np.concatenate((np.stack((before, *turns, after)).reshape(len(t), -1), np.stack((ends[0], *rest, ends[1]))), 1)
+        self.line = PchipInterpolator(t, rows)  # one for all of it: making it takes longer than what it does
 
     def moment(self, t):
-        turns = matrices(self.turning(t))
-        return Moment(turns[:9], poles=-turns[9:, :, 2], **{k: c(t) for k, c in self.rest.items()})
+        """after t seconds; or many of them, for many t"""
+        a, many = self.line(t), np.shape(t)
+        turns, rest = matrices(a[..., :52].reshape(*many, 13, 4)), {}
+        k = 52
+        for name, shape in REST.items():
+            n = int(np.prod(shape))
+            rest[name], k = a[..., k : k + n].reshape(*many, *shape), k + n
+        return Moment(turns[..., :9, :, :], poles=-turns[..., 9:, :, 2], **rest)
 
 
 class Fade:

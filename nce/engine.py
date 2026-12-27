@@ -18,7 +18,7 @@ from .limbs import Fade
 from .living import FALL, LIFT, Living
 from .motion import Motion
 from .rig import HIPS, LEGS, Rig, placed
-from .rise import Up
+from .rise import Routes, Up
 from .soul import Soul
 from .turns import heading, length, level, unit, wrap
 from .walk import Walk
@@ -103,7 +103,7 @@ class Engine:
         self.body = Body(rig)
         self.weight, self.closed = self.body.weight, self.body.doubt < 0.005
         self.living, self.walker, self.soul, self.worker = Living(self.body), Walk(rig), Soul(rig, seed), Work(self.body)
-        self.up = None  # the way from the floor, while it gets up
+        self.routes, self.up = Routes(rig, self.body.rounds()), None  # the ways from the floor, and the one it is on while it gets up
         self.spot = (0.0, 0.0, 0.0)  # where it stands: x, z, angle
         self.now, self.then, self.old, self.fade, self.mix, self.long = None, None, None, None, 1.0, FADE
         self.made, self.things, self.pushes, self.waiting = {}, np.zeros((0, 7)), [], None
@@ -320,11 +320,11 @@ class Engine:
         if self.living.on:
             R, h = self.balance(t)
         elif self.up:
-            was = self.up.ready
+            was = self.up.t
             R, h = self.up.run(t)
-            if self.up.ready and not was:
-                self.tell("getting up", way=self.up.name)
-            self.state = "getting up" if self.up.ready else "lying"
+            if self.up.t and not was:
+                self.tell("getting up", way=self.up.name.split()[0])
+            self.state = "getting up" if self.up.t else "lying"
             if self.up.over:
                 self.spot, self.up = self.up.spot, None
                 self.tell("standing")
@@ -391,7 +391,7 @@ class Engine:
         if not L.over:
             return R, h
         if L.floor:
-            self.up = Up(self.rig, self.body.rounds(), R, h, self.things)
+            self.up = Up(self.routes, R, h, self.things)
             L.stop()
         else:  # firm again: the feet are put side by side by the rules of walking
             self.spot = L.spot()

@@ -16,7 +16,7 @@ import nce
 from nce import Engine, moves
 from nce.body import without_sheets
 from nce.rig import LEGS
-from nce.rise import Limbs
+from nce.many import Skin, joints
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
@@ -128,35 +128,61 @@ def test_falls_and_gets_up(who="alex"):
         assert e.places[e.character.roles["head"]][1] > 0.8 * e.character.height
 
 
+def way_up(e):
+    """from the moment when it begins to get up until it stands. -> every pose of it, and the seconds since then"""
+    poses = [(*e.last, 0.0)]
+    while e.state != "standing" and len(poses) < 15 / DT:
+        e.step(DT)
+        poses.append((*e.last, poses[-1][2] + DT))
+    assert e.state == "standing", e.state
+    return [np.stack(a) for a in zip(*poses)]
+
+
 def test_gets_up_however_it_lies(who="alex"):
     """thrown over in ways that nobody chose: the four of the test before would show too kind a picture. Measured on the body as it is drawn"""
     e, dice, seen = fresh(who), np.random.default_rng(3), []
+    skin, limbs = Skin(e.rig, np.arange(0, len(e.rig.v), 6)), e.routes.limbs
     for _ in range(8):
         e.place(0, 0)
         shove(e, dice.uniform(550, 850), dice.uniform(0, 2 * np.pi))
         go(e, 20, until=("getting up",), every=1000)
         assert e.up, "it did not fall, or does not get up"
-        limbs, legs, arms, low, fast, last, t, lay = Limbs(e.body.rounds()), 0.0, 0.0, 9.0, 0.0, None, 0.0, 0.0
-        for _ in range(int(15 / DT)):
-            P = e.rig.joints(*e.last)
-            deep = limbs.look(e.last[0], P)[0]
-            lay = np.maximum(0.0, deep) if last is None else lay  # what lies in each other already may take a moment to come out
-            deep = (deep - lay * max(0.0, 1 - t / 1.5)) * e.rig.size
-            legs, arms = max(legs, deep[limbs.legs].max()), max(arms, deep[~limbs.legs].max())
-            low = min(low, float(e.rig.skin(e.last[0], P, slice(None, None, 6))[:, 1].min()) * e.rig.size)
-            fast, last = max(fast, 0.0 if last is None else np.linalg.norm(e.places - last, axis=1).max() / DT), e.places.copy()
-            e.step(DT)
-            t += DT
-            if e.state == "standing":
-                break
-        assert e.state == "standing"
-        seen.append((legs, arms, -low, fast))
+        R, h, t = way_up(e)
+        P = joints(e.rig, R, h)
+        deep = limbs.look(R, P)[0]
+        deep = (deep - np.maximum(0.0, deep[0]) * np.maximum(0.0, 1 - t / 1.5)[:, None]) * e.rig.size  # what lies in each other may take a moment
+        fast = np.linalg.norm(np.diff(P, axis=0), axis=2).max() * e.rig.size / DT
+        seen.append((deep[:, limbs.legs].max(), deep[:, ~limbs.legs].max(), -skin.heights(R, P).min() * e.rig.size, fast))
     legs, arms, low, fast = np.array(seen).T
     print(
         f"      8 falls by chance: legs in each other {100 * legs.max():.1f} cm at most, arms in anything {100 * arms.max():.1f} cm "
         f"({100 * np.median(arms):.1f} cm as a rule), {100 * low.max():.1f} cm under the floor, fastest point {fast.max():.1f} m/s"
     )
     assert legs.max() < 0.05 and arms.max() < 0.1 and low.max() < 0.05 and fast.max() < 4
+
+
+def test_lies_as_long_on_a_slow_computer(who="alex"):
+    """how long it lies there does not depend on the pictures a second, or on how much stands around; and no picture has to wait"""
+    e, ring = fresh(who), [[r * np.cos(a), 0.4, r * np.sin(a), 0.4, 0.8, 0.4, -a] for r in (1.6, 2.3) for a in np.arange(12) * np.pi / 6]
+    for fps in (12, 30, 60):
+        waits, long = [], []
+        for k, angle in enumerate((0.0, 1.6, 2.9, 4.5)):
+            e.boxes(ring if k % 2 else [])
+            e.place(0, 0)
+            shove(e, 750, angle)
+            for _ in range(20 * fps):
+                e.step(1 / fps)
+                if e.up:
+                    break
+            waits.append(0.0)
+            while e.state != "getting up" and waits[-1] < 20:
+                t = time.process_time()  # other programs may be running
+                e.step(1 / fps)
+                long.append(1000 * (time.process_time() - t))
+                waits[-1] += 1 / fps
+        print(f"      {fps} steps a second: lies there {min(waits):.1f} to {max(waits):.1f} s, longest step {max(long):.0f} ms of one processor")
+        assert 1.5 < min(waits) and max(waits) < 4 and max(long) < 40
+    e.boxes([])
 
 
 def test_other_characters():
