@@ -105,6 +105,7 @@ class Skin:
         X = np.concatenate((R[:, self.used, 1], P[:, self.used, 1:2]), 2)
         return X.reshape(len(X), -1) @ self.K
 
-    def points(self, R, P):
-        X = np.concatenate((R[:, self.used], P[:, self.used, :, None]), 3)
-        return np.moveaxis(np.moveaxis(X, 2, 1).reshape(len(X), 3, -1) @ self.K, 1, 2)
+    def points(self, R, P, some=slice(None)):
+        """where some of them are"""
+        X = np.moveaxis(np.concatenate((R[:, self.used], P[:, self.used, :, None]), 3), 2, 1)
+        return np.moveaxis((X.reshape(3 * len(X), -1) @ self.K[:, some]).reshape(len(X), 3, -1), 1, 2)

@@ -54,21 +54,24 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Stands for 20 s: feet move | 0.0 mm | 0.0 mm |
 | The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
 | Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 8, 0 of 8 | 8, 8, 2 of 8 |
-| Thrown over to 4 sides (700 N), stands again after | 8.8 to 10.2 s | 8.8 to 9.9 s |
-| Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 2.0 to 2.8 s | 2.0 to 2.4 s |
-| Pushed along a wall, into a corner, and from 3 m away towards a wall 10 cm thick (300 to 1500 N): the skin gets behind its face at most, until it gets up | 3.6, 3.0, 1.5 cm | 1.7, 4.0, 1.7 cm |
-| Thrown over a sofa or a table: hips above the floor when it begins to get up | 13 cm | 15 cm |
-| Lowest point of the skin under the floor: pushed, landing, getting up | 1.4, 3.0, 2.8 cm | 2.1, 3.2, 2.6 cm |
-| Thrown over 8 times by chance, while it gets up: legs in each other, arms in the trunk or a leg, skin under the floor, at most | 1.0, 3.8, 3.2 cm | 2.0, 3.2, 3.4 cm |
+| Thrown over to 4 sides (700 N), stands again after | 7.4 to 9.5 s | 7.6 to 9.0 s |
+| Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 1.7 to 3.8 s | 1.5 to 3.8 s |
+| Thrown over by 800 N on free floor, against a sideboard, over a sofa, over a table: lies there for at most | 2.6, 4.4, 3.4, 3.0 s | 3.4, 3.5, 3.5, 3.5 s |
+| Pushed along a wall, into a corner, and from 3 m away towards a wall 10 cm thick (300 to 1500 N): the skin gets behind its face at most, until it gets up | 4.0, 3.0, 1.5 cm | 1.7, 4.3, 1.7 cm |
+| and while it gets up beside that wall | 3.5, 1.8, 0.5 cm | 1.3, 11.1, 4.0 cm |
+| Thrown over a sofa or a table: hips above the floor when it begins to get up | 13, 13 cm | 18, 12 cm |
+| Lowest point of the skin under the floor: pushed, landing, getting up | 1.4, 3.2, 3.1 cm | 2.1, 3.0, 2.8 cm |
+| Thrown over 8 times by chance, while it gets up: legs in each other, arms in the trunk or a leg, skin under the floor, at most | 2.8, 4.1, 4.0 cm | 1.0, 3.0, 3.5 cm |
+| and the lowest point of its skin above the floor, in any moment, at most | 0.8 cm | 0.4 cm |
 | Movements into each other: soles from the floor | 0.3 mm under to 2.7 mm above | 0.9 mm under to 1.9 mm above |
 | and a landing foot slides at up to | 18 cm/s | 10 cm/s |
 | Any of 21 pairs of them, looking into 12 directions: no joint gets more than | 3.6 g | 3.7 g |
 | Walks close by a box: the hanging hand goes into its edge | 4 cm | 9 cm |
-| One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 4, 10, 12 ms | 3, 9, 12 ms |
+| One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 3, 7, 13 ms | 3, 6, 11 ms |
 
 The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 
-`python tests/test_engine.py` takes about ten minutes; with a word behind it, such as `falls`, only that part runs.
+`python tests/test_engine.py` takes about twenty minutes; with a word behind it, such as `falls`, only that part runs.
 
 Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. All of them held a push of 200 N with one step, were thrown over by 700 N and got up again; lowest point 3.5 cm under the floor.
 
@@ -76,8 +79,8 @@ Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with
 
 - Harder pushes throw it over more often than they would a sporty person, and it never takes a run or holds on to anything.
 - Pushed while a movement has it sitting or lying, it tries to stand, and usually falls.
-- While it gets up, legs can still go into each other: 5.7 cm in one of 48 more falls that were looked at. Arms went no deeper than 3.5 cm into anything there.
-- Getting up close to a wall, an arm can still reach into it, up to 33 cm in one of 28 falls beside a wall.
+- The physics lets an upper arm go through the upper chest. If it comes to rest like that, or with an arm across the throat, it begins to get up from there: in one of 24 more falls of Alex an arm went up to 24 cm through the trunk on the way up. In the other 23, and in 24 of Sam, it was 6 cm at most.
+- Getting up close to a wall, an arm can still reach into it by up to 11 cm. In 25 falls close to the furniture of a flat, the depths to which it went into furniture, floor and itself on the way up came to 6 cm together as a rule, to more than 15 cm in five of them, and to 46 cm once, beside a bed.
 - In a deep squat the thighs press up to 10 cm into the belly; the skin does not give way there. That is the work of [NeuralBody](https://github.com/DragonLord1998/NeuralBody).
 - It stops in front of a box and looks for no way round. Give `walk` the corners; [NeuralHome](https://github.com/DragonLord1998/NeuralHome) finds them for its flat.
 - The floor is flat. No stairs, no slopes.

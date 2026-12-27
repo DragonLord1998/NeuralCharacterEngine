@@ -109,10 +109,30 @@ def in_reach(things, P, speed, sides):
             side = np.sign(q[0, axis])
             if o[:, axis].min() > -half[i, 0, axis] and (q[:, axis] * side > 0).all():
                 sides[i] = axis, side
-        if i in sides and row[3 + axis] < SOLID:
-            back = 0.5 * side * (row[3 + axis] - SOLID)
-            row[:3] += ((c[i, 0] * back, 0.0, -s[i, 0] * back), (0.0, back, 0.0), (s[i, 0] * back, 0.0, c[i, 0] * back))[axis]
-            row[3 + axis] = SOLID
+        out.append(thicker(row, *sides[i]) if i in sides else row)
+    return out
+
+
+def thicker(row, axis, side):
+    """a thing that is at least SOLID thick. side: on which somebody is, who has to notice nothing of it"""
+    if row[3 + axis] < SOLID:
+        c, s, back = np.cos(row[6]), np.sin(row[6]), 0.5 * side * (row[3 + axis] - SOLID)
+        row = row + [*((c * back, 0.0, -s * back), (0.0, back, 0.0), (s * back, 0.0, c * back))[axis], 0, 0, 0, 0]
+        row[3 + axis] = SOLID
+    return row
+
+
+def walls_solid(things, P):
+    """The same things, but nobody comes out behind a thin wall who is on this side of it with all of these points"""
+    out = []
+    for row in things:
+        if row[4] > WALL:
+            c, s = np.cos(row[6]), np.sin(row[6])
+            x, z = P[:, 0] - row[0], P[:, 2] - row[2]
+            own = {0: c * x - s * z, 2: s * x + c * z}
+            axis = max(own, key=lambda k: abs(own[k]).min() - row[3 + k] / 2)
+            if (np.sign(own[axis]) == np.sign(own[axis][0])).all():
+                row = thicker(row, axis, np.sign(own[axis][0]))
         out.append(row)
     return out
 
@@ -207,6 +227,8 @@ class Living:
         self.own0 = np.einsum("kba,kbc->kac", R[up], R)
         self.way, self.own = vectors(self.usual @ self.own0.transpose(0, 2, 1)), None
         self.spare = self.gone = self.rests = self.hit = 0.0
+        self.landed = self.down = 0.0  # seconds since it came down, and that its trunk has been at rest
+        self.quick = 9.0  # the fastest turn of a joint, radians a second
         self.floor = self.broken = False
         self.slid, self.stuck, self.side, self.tried = 0.0, 0.0, None, {}  # when it has to come off something it hangs over
         self.sides = {}
@@ -557,16 +579,20 @@ class Living:
         q = (self.prone if self.t > 0.9 and d.xmat[PART["chest"] + 1][5] < -0.5 else self.tucked).copy()
         q[:7] = d.qpos[:7]
         mujoco.mj_differentiatePos(self.m, dq, 1.0, d.qpos, q)
-        soft = np.where(self.stiff, 150.0, 30.0 if self.t < 0.8 else 12.0)  # back, neck and the sides of knees and elbows do not give way
+        soft = np.where(self.stiff, 150.0, 30.0)  # back, neck and the sides of knees and elbows do not give way
         turn = d.qvel[6:]
         want = 0.5 * np.sqrt(soft) * dq[6:]
         want *= np.repeat(np.minimum(1.0, QUICK / np.maximum(np.linalg.norm(want.reshape(-1, 3), axis=1), 1e-9)), 3)
         d.qfrc_applied[6:] = self.C.solve([(np.ones(n - 6), np.eye(n)[6:], 2.0 * np.sqrt(soft) * (want - turn))], (0, 0))
         if self.t > 0.6 and not self.hits and self.off(dt):
             self.t, self.calm = 0.6, 0.0  # still falling
+        self.landed += dt * (self.t > 0.6)
         if self.t > 0.6 and (self.calm > 0.4 or self.t > 2.4) and not self.hits:
             self.floor = True
         slow = np.linalg.norm(d.qvel[:3]) < 0.10 and np.abs(turn).max() < 1.0
+        rests = np.linalg.norm(d.qvel[:3]) < 0.15 and np.abs(d.qvel[3:12]).max() < 0.7  # hips, spine and chest
+        self.quick = np.abs(turn).max()
+        self.down = self.down + dt if rests and self.t > 0.6 and not self.hits else 0.0
         self.calm = self.calm + dt if slow and not self.hits else 0.0
 
     def step(self):

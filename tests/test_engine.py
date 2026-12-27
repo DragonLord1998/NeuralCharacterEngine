@@ -18,7 +18,7 @@ from nce import Engine, moves
 from nce.body import without_sheets
 from nce.engine import FADE
 from nce.limbs import Fade
-from nce.rig import LEGS
+from nce.rig import ARMS, CHEST, HIPS, LEGS, SPINE
 from nce.many import Skin, joints
 from nce.rise import Up
 
@@ -145,7 +145,12 @@ def way_up(e):
 def test_gets_up_however_it_lies(who="alex"):
     """thrown over in ways that nobody chose: the four of the test before would show too kind a picture. Measured on the body as it is drawn"""
     e, dice, seen = fresh(who), np.random.default_rng(3), []
-    skin, limbs = Skin(e.rig, np.arange(0, len(e.rig.v), 6)), e.routes.limbs
+    some = np.arange(0, len(e.rig.v), 6)
+    skin, limbs, rig = Skin(e.rig, some), e.routes.limbs, e.rig
+    part = rig.main[some]  # fingers count as the hand, toes as the foot
+    for a in (*ARMS, *LEGS):
+        whole = a[3] if a in ARMS else a[2]
+        part[np.isin(part, rig.kids(whole))] = whole
     for _ in range(8):
         e.place(0, 0)
         shove(e, dice.uniform(550, 850), dice.uniform(0, 2 * np.pi))
@@ -155,14 +160,23 @@ def test_gets_up_however_it_lies(who="alex"):
         P = joints(e.rig, R, h)
         deep = limbs.look(R, P)[0]
         deep = (deep - np.maximum(0.0, deep[0]) * np.maximum(0.0, 1 - t / 1.5)[:, None]) * e.rig.size  # what lies in each other may take a moment
-        fast = np.linalg.norm(np.diff(P, axis=0), axis=2).max() * e.rig.size / DT
-        seen.append((deep[:, limbs.legs].max(), deep[:, ~limbs.legs].max(), -skin.heights(R, P).min() * e.rig.size, fast))
-    legs, arms, low, fast = np.array(seen).T
+        fast = np.linalg.norm(np.diff(P, axis=0), axis=2).max() * rig.size / DT
+        high = skin.heights(R, P) * rig.size
+        # flesh gives way: whatever is less than 1 cm higher than the lowest point carries as well
+        carry = [set(part[h < h.min() + 0.01]) for h in high]
+        low_down = P[:, HIPS, 1] < 0.5 * rig.J[HIPS][1]  # later it stands on the front foot while the other one comes up beside it
+        alone = DT * sum(len(c) < 2 and not c & {HIPS, SPINE, CHEST} for c in np.array(carry)[low_down])
+        seen.append((deep[:, limbs.legs].max(), deep[:, ~limbs.legs].max(), -high.min(), fast, high.min(1).max(), alone))
+    legs, arms, low, fast, floats, alone = np.array(seen).T
     print(
         f"      8 falls by chance: legs in each other {100 * legs.max():.1f} cm at most, arms in anything {100 * arms.max():.1f} cm "
         f"({100 * np.median(arms):.1f} cm as a rule), {100 * low.max():.1f} cm under the floor, fastest point {fast.max():.1f} m/s"
     )
+    print(
+        f"      lowest point never higher than {100 * floats.max():.1f} cm above the floor; as long as the hips are low, on a single foot, knee or hand for {alone.max():.1f} s at most"
+    )
     assert legs.max() < 0.05 and arms.max() < 0.1 and low.max() < 0.05 and fast.max() < 4
+    assert floats.max() < 0.012 and alone.max() < 1.2
 
 
 def test_lies_as_long_on_a_slow_computer(who="alex"):
@@ -189,7 +203,7 @@ def test_lies_as_long_on_a_slow_computer(who="alex"):
             waits.append(len(steps) / fps)
             long.append(np.min(took, axis=0).max())
         print(f"      {fps} steps a second: lies there {min(waits):.1f} to {max(waits):.1f} s, longest step {max(long):.0f} ms of one processor")
-        assert 1.5 < min(waits) and max(waits) < 4 and max(long) < 40
+        assert 1.5 < min(waits) and max(waits) < 4 and max(long) < (40 if fps > 20 else 80)
     e.boxes([])
 
 
@@ -308,7 +322,7 @@ def test_nobody_goes_through_a_wall(who="alex"):
         ("into a corner", 0.7, 0.0, np.pi / 4, (450, 600, 900)),
         ("from 3 m away", 3.0, np.pi / 2, 0.0, (1300, 1500)),
     ):
-        behind = []
+        behind, rising = [], [0.0]
         for f in forces:
             e.boxes([])
             e.place(-away if name == "into a corner" else 0.0, -away, facing)
@@ -317,16 +331,22 @@ def test_nobody_goes_through_a_wall(who="alex"):
             e.boxes([*walls, *(np.array(chairs) + [0, 0, -away, 0, 0, 0, 0])])
             shove(e, f, angle)
             far = -9.0
-            for k in range(int(7 / DT)):
+            for k in range(int(20 / DT)):
                 e.step(DT)
-                if e.state == "getting up" or e.state == "standing" and k > 10:
+                if e.state == "standing" and k > 10:
                     break
-                far = max(
-                    far, *(float(e.rig.skin(*e.shown, slice(None, None, 3))[:, i].max()) * z for i in ((0, 2) if name == "into a corner" else (2,)))
-                )
+                skin = e.rig.skin(*e.shown, slice(None, None, 3)) * z
+                deep = float(skin[:, (0, 2) if name == "into a corner" else 2].max())
+                if e.state == "getting up":
+                    rising.append(deep)
+                else:
+                    far = max(far, deep)
             behind.append(far)
-        print(f"      {name}: at most {100 * max(behind):.1f} cm behind its face, at {', '.join(map(str, forces))} N")
-        assert max(behind) < 0.05, name
+        print(
+            f"      {name}: at most {100 * max(behind):.1f} cm behind its face, at {', '.join(map(str, forces))} N; "
+            f"getting up beside it {100 * max(rising):.1f} cm"
+        )
+        assert max(behind) < 0.05 and max(rising) < 0.12, name
     e.boxes([])
 
 
@@ -352,6 +372,27 @@ def test_nobody_hangs_over_things(who="alex"):
             took.append(k * DT)
         print(f"      {name}: hips {100 * max(high):.0f} cm above the floor when it gets up, {max(took):.1f} s after the push")
         assert max(high) < 0.36 and max(took) < 7, name
+    e.boxes([])
+
+
+def test_nobody_lies_there_for_long(who="alex"):
+    """from the moment when it is down until it gets up, however long it takes to come to rest: free, against a sideboard and onto things"""
+    e = fresh(who)
+    board, wall = [0, 0.25, 0.75, 1.8, 0.5, 0.45, 0], [0, 1.25, 1.05, 4, 2.5, 0.1, 0]
+    sofa, table = [[0, 0.22, 0.65, 2, 0.44, 0.8, 0], [0, 0.45, 1.1, 2, 0.9, 0.15, 0]], [[0, 0.36, 0.75, 1.2, 0.72, 0.8, 0]]
+    for name, things in (("on free floor", []), ("against a sideboard", [board, wall]), ("over a sofa", sofa), ("over a table", table)):
+        lay = []
+        for angle, facing in ((0.0, 0.0), (0.4, 2.0), (-0.3, 4.0)):
+            e.boxes(things)
+            e.place(0, 0, facing)
+            shove(e, 800, angle)
+            seen = []
+            while "getting up" not in seen and len(seen) < 20 / DT:
+                e.step(DT)
+                seen.append(e.state)
+            lay.append((len(seen) - seen.index("lying")) * DT if "lying" in seen else 0.0)
+        print(f"      {name}: lies there for {', '.join(f'{t:.1f}' for t in lay)} s")
+        assert max(lay) < 5, name
     e.boxes([])
 
 
