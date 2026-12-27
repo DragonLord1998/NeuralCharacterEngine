@@ -1,0 +1,60 @@
+# The engine
+
+```python
+import nce
+from nce import Engine
+
+engine = Engine(nce.load("examples/alex.glb"))
+engine.play("wave")
+engine.push("chest", force=[0, 0, 300])
+while True:
+    turns, places = engine.step(1 / 60)
+```
+
+Metres, seconds, radians, newtons. **y** is up, the character begins at 0, 0 and faces **+z**. Bones are named by their role (`"forearm_l"`), by the name they have in the file, or by their number.
+
+## What it gives
+
+| | |
+| --- | --- |
+| `turns` | bones × 3 × 3: how each bone is turned in the room, counted from the common pose ([formats.md](formats.md)) |
+| `places` | bones × 3: where each bone begins |
+| `matrices` | bones × 3 × 4 for a graphics card: they move the points of the file |
+| `state` | `standing`, `playing`, `walking`, `led`, `balancing`, `stepping`, `falling`, `lying`, `getting up` |
+| `effort` | `{"shin_l": 0.12, ...}`: how hard each joint works, 0 to 1 of what it can. A joint has the name of the bone it moves, so `shin_l` is the left knee |
+| `torque` | the same in newton metres |
+| `breath` | how far it has breathed in: 0 to about 1 at rest, more after hard work |
+| `events` | what happened in the last step, as `(name, details)`: `pushed`, `held`, `let go`, `led`, `touched`, `step`, `balanced`, `falling`, `getting up`, `standing`, `arrived`, `interrupted`, `done` |
+| `place_and_heading` | x, z and the angle it faces; 0 is +z, a quarter turn to its left is +π/2 |
+| `weight`, `closed` | kilograms, from the volume of the skin at 985 kg/m³. If the skin is not closed, the weight is a guess |
+
+## What one can ask for
+
+| | |
+| --- | --- |
+| `play(motion, fade=0.8)` | a `Motion`, a `.motion.json` file, one of `nce.moves.ALL`, or `None` to just stand. A movement with the parts `in`, `loop` and `out` stays in its loop until the next one is asked for |
+| `push(bone, point, force, seconds=0.15)` | a shove. Without a point it hits the middle of that part of the body |
+| `hold(bone, point)`, `pull(to)`, `let_go()` | a hand takes hold, draws towards a place, lets go. The further the hand is away, the harder it pulls |
+| `lead(hand, to)` | by the hand, `"l"` or `"r"`: the arm follows, and when that is not enough the character walks along. `to=None` or `let_go()` ends it |
+| `walk(to, facing=None)` | to a point (x, z) on the floor, or along several |
+| `look(at)` | a place in the room, or `None` |
+| `touch(bone, point)` | a light touch: it looks there, and what is touched gives way a little |
+| `boxes(rows)` | what stands around: x, y, z of the middle, width, height, depth, angle. It bumps into them, walks round their edges, and gets up beside them. It finds no way through a flat: give `walk` the corners of the way |
+| `place(x, z, facing)` | stands there at once |
+
+While it is off balance, on the floor or getting up, `play` and `walk` wait until it stands. A walk that is disturbed ends with `interrupted`; ask again if it still matters.
+
+## How it works
+
+Four things take turns, and each begins with the pose and the speed that the one before it left.
+
+1. **Movements** ([engine.py](../nce/engine.py), [limbs.py](../nce/limbs.py)). Each frame the lowest point of the skin is looked for, so that feet stand on the floor whatever the length of the legs. Between two movements the trunk and the arms turn over; a foot that has to stand elsewhere is lifted and put there, first one, then the other.
+2. **Its own strength** ([body.py](../nce/body.py), [living.py](../nce/living.py)). From the first push on, a body of 17 parts moves in MuJoCo. The weight of each part comes from the skin around its bone. 240 times a second a small sum is solved: which forces under the feet and in the joints bring the weight over the feet and keep the pose, with no joint stronger than a person's. Where the body would come to rest decides about steps (the "capture point"): if it lies outside the feet, a foot is put there. If steps no longer help, it lets go, turns, holds out its arms and rolls.
+3. **Getting up** ([rise.py](../nce/rise.py)). Made of a few moments: from the back it sits up, draws its feet in and rises from a squat; from the belly over hands and knees with one foot ahead. Before it begins, the whole way is looked at and what would go through the floor is lifted.
+4. **Walking and being led** ([walk.py](../nce/walk.py)). Steps are planned by distance and speed; feet stay where they stand.
+
+On top of all this come gaze, breathing, shifting weight and relaxed fingers ([soul.py](../nce/soul.py)).
+
+**Any size.** Inside, everybody is 1.65 m tall and weighs 60 kg. Lengths, times and forces are converted on the way in and out as they are for bodies of the same shape: somebody twice as tall falls 1.4 times as slowly. So the same rules hold for somebody small and for a giant.
+
+**Any skeleton.** Bones without a role go along with the bone they hang on. Collar bones, toes, fingers and eyes may be missing.
