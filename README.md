@@ -2,11 +2,20 @@
 
 Brings any rigged character to life: balance, pushes, falls, getting up, blending, gaze and touch.
 
-**Status: just started.** There is no code to run here yet. The list below is what is being built.
+**Status: just started.** What works: loading a rigged character and finding its bones, the common pose, and the motion format. The physical body comes next.
+
+```python
+import nce
+
+alex = nce.load("examples/alex.glb")   # or your own .glb: Mixamo, Unreal, Rigify and VRM names are known
+alex.roles["forearm_l"], alex.height
+```
+
+Both formats that the series shares are described in [docs/formats.md](docs/formats.md). `python tests/test_character.py` runs the tests.
 
 ## What it will do
 
-- [ ] Load a rigged character (glTF) and find its hips, spine, head, arms and legs by itself
+- [x] Load a rigged character (glTF) and find its hips, spine, head, arms and legs by itself
 - [ ] Give it a physical body: weight from its own shape, joints as strong as a person's, feet on a floor
 - [ ] Keep balance when pushed or pulled, step to catch itself, fall softly and get up again
 - [ ] Blend between movements without jumps, look at things, react to touch
@@ -27,7 +36,7 @@ Six repos that fit together. Each one is meant to work alone, and all of them wi
 
 ## Characters
 
-The examples will use a free character that anyone may use and change. No other character data belongs in this repo.
+`examples/alex.glb` is an average adult in a short suit, free for any use (CC0). `examples/make_alex.py` makes it from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), which is CC0 too. No other character data belongs in this repo.
 
 ## Will build on
 
