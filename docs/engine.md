@@ -4,7 +4,7 @@
 import nce
 from nce import Engine
 
-engine = Engine(nce.load("examples/sam.glb"))
+engine = Engine(nce.load("examples/alex.glb"))
 engine.play("wave")
 engine.push("chest", force=[0, 0, 300])
 while True:
@@ -26,7 +26,7 @@ Metres, seconds, radians, newtons. **y** is up, the character begins at 0, 0 and
 | `breath` | how far it has breathed in: 0 to about 1 at rest, more after hard work |
 | `events` | what happened in the last step, as `(name, details)`: `pushed`, `held`, `let go`, `led`, `touched`, `step`, `balanced`, `falling`, `getting up`, `standing`, `arrived`, `interrupted`, `done` |
 | `place_and_heading` | x, z and the angle it faces; 0 is +z, a quarter turn to its left is +π/2 |
-| `weight`, `closed` | kilograms, from the volume of the skin at 985 kg/m³. If the skin is not closed, the weight is a guess |
+| `weight`, `closed` | kilograms, from the volume of the skin at 985 kg/m³. Tiny holes and loose sheets such as lashes do no harm. With larger holes `closed` is false, and the weight is a guess |
 
 ## What one can ask for
 
@@ -49,8 +49,8 @@ While it is off balance, on the floor or getting up, `play` and `walk` wait unti
 Four things take turns, and each begins with the pose and the speed that the one before it left.
 
 1. **Movements** ([engine.py](../nce/engine.py), [limbs.py](../nce/limbs.py)). Each frame the lowest point of the skin is looked for, so that feet stand on the floor whatever the length of the legs. Between two movements the trunk and the arms turn over; a foot that has to stand elsewhere is lifted and put there, first one, then the other.
-2. **Its own strength** ([body.py](../nce/body.py), [living.py](../nce/living.py)). From the first push on, a body of 17 parts moves in MuJoCo. The weight of each part comes from the skin around its bone. 160 times a second a small sum is solved: which forces under the feet and in the joints bring the weight over the feet and keep the pose, with no joint stronger than a person's. Where the body would come to rest decides about steps (the "capture point"): if it lies outside the feet, a foot is put there. If steps no longer help, it lets go, turns, holds out its arms and rolls.
-3. **Getting up** ([rise.py](../nce/rise.py)). Made of a few moments: from the back it sits up, draws its feet in and rises from a squat; from the belly over hands and knees with one foot ahead. Before it begins, the whole way is looked at and what would go through the floor is lifted.
+2. **Its own strength** ([body.py](../nce/body.py), [living.py](../nce/living.py)). From the first push on, a body of 17 parts moves in MuJoCo. The weight of each part comes from the skin around its bone. 160 times a second a small sum is solved: which forces under the feet and in the joints bring the weight over the feet and keep the pose, with no joint stronger than a person's. Knees, elbows and hips hang on cords that do not let them bend further than a person's. Where the body would come to rest decides about steps (the "capture point"): if it lies outside the feet, a foot is put there. If steps no longer help, it lets go, turns, holds out its arms and rolls.
+3. **Getting up** ([rise.py](../nce/rise.py)). Made of a few moments: from the back it sits up, draws its feet in and rises from a squat; from the belly over hands and knees with one foot ahead. Before it begins, several ways from where it lies to the first of these moments are looked at: rolling over the left or the right side, knees drawn in sooner or later, legs kept apart. The one in which legs and floor are least in the way is taken, and what still goes through the floor is lifted.
 4. **Walking and being led** ([walk.py](../nce/walk.py)). Steps are planned by distance and speed; feet stay where they stand.
 
 On top of all this come gaze, breathing, shifting weight and relaxed fingers ([soul.py](../nce/soul.py)).

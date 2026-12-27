@@ -50,6 +50,8 @@ def find(names, parents, note=None, vrm=None):
     if vrm:
         return check(from_vrm(vrm), names, parents)
     roles, plains = {}, [plain(n) for n in names]
+    if any(n == "knee" for n, _ in plains) and not any(re.search("thigh|up_?leg|upper_?leg", n) for n, _ in plains):
+        plains = [("thigh" if n == "leg" else n, s) for n, s in plains]  # 'left leg, left knee': here the leg is the upper one
     depth = [0] * len(names)
     for i, p in enumerate(parents):
         depth[i] = depth[p] + 1 if p >= 0 else 0

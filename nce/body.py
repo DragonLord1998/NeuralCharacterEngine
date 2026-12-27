@@ -4,9 +4,11 @@ The physics is MuJoCo: 17 parts, 16 ball joints. Many times a second `Balance` w
 
 import numpy as np
 import mujoco
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from .rig import HEAVY, LEGS, NAMES
+from .rig import HEAVY, LEGS, NAMES, SIDE
 from .turns import crosses, length, unit
 
 mujoco.set_mju_user_warning(lambda text: None)  # a push that breaks the physics is noticed in living.py
@@ -16,6 +18,7 @@ EDGE = np.array([0.013, 0.0, 0.014])  # metres: nobody likes the weight closer t
 BRIM = 0.35  # but can hold it up to this share of that
 BOXES = 14  # so many walls and pieces of furniture around can be bumped into
 CELL = 0.015  # the shape is weighed in columns of this width
+SHEET = 0.02  # an open piece with less than this share of the whole surface is no part of the body
 TIRED = 14.0  # radians a second: a joint that turns faster gets weaker, and at twice that nothing pulls it on any more
 STEP, EVERY = 1 / 480, 3  # seconds of one step of the physics; the joints get new orders after so many steps
 # part, the one its joint hangs on, the strongest pull of the joint in Nm, how firmly it keeps its pose (1/s2), points of the skin that feel
@@ -51,7 +54,10 @@ for _s in "lr":
     THICK |= {f"upper_arm_{_s}": ((0.25, 1.0),), f"forearm_{_s}": ((0.0, 1.0),), f"hand_{_s}": ((0.0, 0.8),)}
     THICK |= {f"thigh_{_s}": ((0.22, 0.6), (0.6, 1.0)), f"shin_{_s}": ((0.0, 0.5), (0.5, 1.0)), f"foot_{_s}": ((0.0, 1.0),)}
 CLOTHES = 0.006  # metres: so much thicker, for what is worn
-CORD, BACKWARDS = 0.05, 0.05  # metres from knee or elbow where its cords are fixed; radians it can be bent the wrong way
+CORD, BACKWARDS = 0.05, 0.05  # metres from a joint where its cords are fixed; radians that knee or elbow can be bent the wrong way
+# how far a hip lets the thigh go, in degrees: not more than the second number away from a direction (out, up, ahead)
+HIP = {"swing": ((0.0, -0.64, 0.77), 75), "across": ((1.0, 0.0, 0.0), 118)}  # 25 back, 125 ahead; 28 across the other leg
+HIP_TURN = 65  # and so far it can turn about itself
 BETWEEN = 0.025  # metres between the legs of somebody who stands: the weight can shift without one pushing the other
 
 
@@ -63,13 +69,24 @@ def welded(v, f):
     return v[first], f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
 
 
-def open_edges(v, f):
-    """the share of edges with a face on only one side: 0 for a closed skin"""
-    v, f = welded(v, f)
+def open_edges(f):
+    """of a welded skin: how many edges of every face have nothing on their other side; none at all if it is closed"""
     e = np.concatenate((f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]))
     way = np.where(e[:, 0] < e[:, 1], 1, -1)
     _, k = np.unique(np.sort(e, 1), axis=0, return_inverse=True)
-    return float((np.bincount(k.ravel(), way) != 0).mean())
+    free = np.bincount(k.ravel(), way) != 0
+    return free[k.ravel()].reshape(3, -1).sum(0)
+
+
+def without_sheets(v, f):
+    """a welded skin without small loose sheets such as lashes: they hold no flesh, but would count as holes in the body"""
+    v, f = welded(v, f)
+    links = coo_matrix((np.ones(2 * len(f)), (f[:, :2].ravel(), f[:, 1:].ravel())), shape=(len(v), len(v)))
+    piece = connected_components(links, directed=False)[1][f[:, 0]]
+    area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
+    small = np.bincount(piece, area) < SHEET * area.sum()
+    loose = np.bincount(piece, open_edges(f)) > 0.1 * np.bincount(piece)
+    return v, f[~(small & loose)[piece]]
 
 
 def solid(v, f, cell=CELL):
@@ -106,19 +123,19 @@ def solid(v, f, cell=CELL):
 
 
 def mostly(v, f, cell=CELL):
-    """the same for a skin with holes: a place is inside if two of three directions say so"""
+    """the same for a skin with holes: a place is inside if two of three directions say so. And the share of places that the third denies"""
     found = []
     for turn in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):  # the same way round, so that in and out stay in and out
         x = solid(v[:, turn], f, cell)
         found.append(np.round((x[:, np.argsort(turn)] - v.min(0)) / cell).astype(np.int64))
     k, n = np.unique(np.concatenate(found), axis=0, return_counts=True)
-    return v.min(0) + k[n >= 2] * cell
+    return v.min(0) + k[n >= 2] * cell, 1 - (n == 3).sum() / max((n >= 2).sum(), 1)
 
 
 class Body:
     """
     weight    kilograms of the character, from the volume of its skin
-    gaps      the share of its edges that are open; 0: the skin is closed and the weight can be trusted
+    doubt     the share of its inside that is not certain, because the skin has holes; close to 0: the weight can be trusted
     mass      of every part, as if the character weighed as much as everybody in here
     """
 
@@ -129,8 +146,8 @@ class Body:
         for j in range(len(rig.names)):  # every bone belongs to the part above it
             part_of[j] = part_of[j] if part_of[j] >= 0 else part_of[rig.up[j]]
         self.part_of = part_of
-        self.gaps = open_edges(rig.v, rig.f)
-        x = (solid if self.gaps < 1e-3 else mostly)(rig.v, rig.f)
+        v, f = without_sheets(rig.v, rig.f)
+        x, self.doubt = mostly(v, f) if open_edges(f).any() else (solid(v, f), 0.0)
         part = self.divided(x, part_of[rig.main][cKDTree(rig.v).query(x)[1]])
         self.weight = len(x) * CELL**3 * DENSITY * rig.size**3
         self.force = self.weight / HEAVY  # newtons in the room for one newton in here
@@ -250,11 +267,17 @@ class Body:
         )
 
     def cords(self, r):
-        """What keeps knees and elbows from bending the wrong way: cords that do not stretch, as in a real knee. One lies behind the joint
-        and gets tight when it is bent backwards; two at its sides get tight when it is bent sideways, or when a knee is twisted.
+        """What keeps joints from bending in ways that hurt: cords that do not stretch, as in a real knee. Behind a knee or an elbow lies one
+        that gets tight when it is bent backwards; two at its sides get tight when it is bent sideways, or when a knee is twisted. A hip has
+        three: each holds a point near the joint so close to another one that the thigh stays within a cone.
         -> {name: (how long at most, (part, place on it), (part, place on it))}"""
         out = {}
         for s, side in enumerate("lr"):
+            hip, along = r[THIGHS[s]] - r[0], self.rig.axes[int(BONES[THIGHS[s]])][:, 0]
+            aside = np.array([SIDE[s], 0.0, 0.0])
+            cones = [(name, unit(np.array(way) * [SIDE[s], 1, 1]), along, most) for name, (way, most) in HIP.items()]
+            for name, way, own, most in (*cones, ("turn", aside, aside, HIP_TURN)):
+                out[f"hip_{name}_{side}"] = 2 * CORD * np.sin(np.radians(most) / 2), (0, hip + way * CORD), (THIGHS[s], own * CORD)
             for what, a, b in (("knee", THIGHS[s], KNEES[s]), ("elbow", ARMED[s][0], ARMED[s][1])):
                 along, hinge, inside = self.rig.axes[int(BONES[a])].T * CORD
                 joint = r[b] - r[a]
@@ -312,6 +335,16 @@ class Body:
         for i in range(1, len(PARTS)):
             d.qvel[3 + 3 * i : 6 + 3 * i] = R[i].T @ (w[i] - w[ON[i]])
         mujoco.mj_forward(self.model, d)
+
+    def legs(self):
+        """the round pieces of both legs: bone, both ends in its axes, how thick"""
+        m, out = self.model, []
+        for s in "lr":
+            out.append([])
+            for p in (PART[f"{w}_{s}"] for w in ("thigh", "shin", "foot")):
+                wide = [m.geom_size[g, 0] for g in range(m.ngeom) if m.geom_contype[g] == 2 and m.geom_bodyid[g] == p + 1]
+                out[-1] += [(BONES[p], a, b, float(w)) for (a, b, _), w in zip(self.thick[p], wide)]
+        return out
 
     def touching(self, folded=True):
         """how deep the limbs lie in each other or in the trunk, metres. folded: also the thighs against the trunk, as in a deep squat"""

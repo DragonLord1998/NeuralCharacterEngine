@@ -1,6 +1,6 @@
 """The engine: a character that stands, moves, is pushed, catches itself, falls, gets up, walks, and looks at things.
 
-    engine = Engine(nce.load("examples/sam.glb"))
+    engine = Engine(nce.load("examples/alex.glb"))
     engine.play("wave")
     engine.push("chest", force=[0, 0, 300])
     engine.step(1 / 60)
@@ -101,7 +101,7 @@ class Engine:
         self.character = character
         rig = self.rig = Rig(character)
         self.body = Body(rig)
-        self.weight, self.closed = self.body.weight, self.body.gaps < 1e-3
+        self.weight, self.closed = self.body.weight, self.body.doubt < 0.005
         self.living, self.walker, self.soul, self.worker = Living(self.body), Walk(rig), Soul(rig, seed), Work(self.body)
         self.up = None  # the way from the floor, while it gets up
         self.spot = (0.0, 0.0, 0.0)  # where it stands: x, z, angle
@@ -391,7 +391,7 @@ class Engine:
         if not L.over:
             return R, h
         if L.floor:
-            self.up = Up(self.rig, R, h, self.things)
+            self.up = Up(self.rig, self.body.legs(), R, h, self.things)
             L.stop()
         else:  # firm again: the feet are put side by side by the rules of walking
             self.spot = L.spot()
