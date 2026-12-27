@@ -28,6 +28,16 @@ def test_common_pose(who="alex"):
     assert np.abs(c.skin(np.tile(np.eye(3), (len(c.parent), 1, 1)), c.joints) - c.points).max() < 1e-9
 
 
+def test_examples_are_found():
+    assert nce.example() == nce.example("alex") and all(Path(nce.example(w)).samefile(EXAMPLES / f"{w}.glb") for w in ("alex", "sam"))
+    try:
+        nce.example("nobody")
+    except FileNotFoundError as e:
+        assert "alex" in str(e)
+    else:
+        raise AssertionError("an example that is not there was found")
+
+
 def test_names_of_other_rigs():
     trunk = {
         "mixamo": ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"],

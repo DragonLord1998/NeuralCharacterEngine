@@ -4,7 +4,7 @@
 import nce
 from nce import Engine
 
-engine = Engine(nce.load("examples/alex.glb"))
+engine = Engine(nce.load(nce.example("alex")))
 engine.play("wave")
 engine.push("chest", force=[0, 0, 300])
 while True:

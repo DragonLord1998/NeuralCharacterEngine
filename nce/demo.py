@@ -1,6 +1,6 @@
 """Shows a character in the browser, where one can push it, pull it, lead it by the hand and let it walk.
 
-    python -m nce.demo examples/alex.glb
+    python -m nce.demo alex
 
 The server moves the character, 60 times a second; the page draws it. Nothing but Python's own library is needed for that."""
 
@@ -19,7 +19,7 @@ from queue import Empty, SimpleQueue
 
 import numpy as np
 
-from . import moves
+from . import example, moves
 from .body import PARTS
 from .character import load
 from .engine import Engine
@@ -266,15 +266,16 @@ class Server(ThreadingHTTPServer):
 
 def main():
     a = argparse.ArgumentParser(prog="python -m nce.demo", description="Shows a character in the browser: push it, lead it, let it walk.")
-    a.add_argument("character", help="a rigged character, .glb")
+    a.add_argument("character", nargs="?", default="alex", help="a rigged character, .glb, or one of the examples: alex, sam")
     a.add_argument("motions", nargs="*", help=".motion.json files to choose from in the page")
     a.add_argument("--port", type=int, default=8800)
     a.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to reach it from other devices at home")
     a.add_argument("--quiet", action="store_true", help="do not open a browser")
     a = a.parse_args()
-    server = Server(load(a.character), a.motions, a.host, a.port)
+    file = example(a.character) if a.character in ("alex", "sam") else a.character
+    server = Server(load(file), a.motions, a.host, a.port)
     where = f"http://{'127.0.0.1' if a.host == '0.0.0.0' else a.host}:{server.server_port}/"
-    print(f"{Path(a.character).name} is at {where}   (stop with Ctrl+C)", flush=True)
+    print(f"{Path(file).name} is at {where}   (stop with Ctrl+C)", flush=True)
     if not a.quiet:
         webbrowser.open(where)
     try:

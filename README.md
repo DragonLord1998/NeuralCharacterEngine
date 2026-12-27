@@ -10,7 +10,7 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 git clone https://github.com/DragonLord1998/NeuralCharacterEngine
 cd NeuralCharacterEngine
 pip install .
-python -m nce.demo examples/alex.glb
+python -m nce.demo alex
 ```
 
 A page opens. Tap the body to push it, drag it to pull, take a hand to lead it, tap the floor to walk there. The arrow keys push as well, once the picture has been clicked. Your own `.glb` works in the same way, and `.motion.json` files named after it appear among the movements.
@@ -21,7 +21,7 @@ In a program of your own:
 import nce
 from nce import Engine
 
-engine = Engine(nce.load("examples/alex.glb"))   # or your own: Mixamo, Unreal, Rigify and VRM names are known
+engine = Engine(nce.load(nce.example("alex")))   # or the file of your own: Mixamo, Unreal, Rigify and VRM names are known
 engine.play("squat")
 engine.push("chest", force=[0, 0, 300])          # newtons
 engine.step(1 / 60)
