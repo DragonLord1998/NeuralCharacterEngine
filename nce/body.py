@@ -346,15 +346,16 @@ class Body:
                 out[-1] += [(BONES[p], a, b, float(w)) for (a, b, _), w in zip(self.thick[p], wide)]
         return out
 
+    def contacts(self):
+        """parts of the body that lie in each other: how deep in metres, and which two, by their numbers in PARTS"""
+        d, m = self.data, self.model
+        return [
+            (-c.dist, *sorted(int(m.geom_bodyid[g]) - 1 for g in (c.geom1, c.geom2))) for c in d.contact[: d.ncon] if m.geom_contype[c.geom1] == 2
+        ]
+
     def touching(self, folded=True):
         """how deep the limbs lie in each other or in the trunk, metres. folded: also the thighs against the trunk, as in a deep squat"""
-        d, m, deep = self.data, self.model, 0.0
-        for c in d.contact[: d.ncon]:
-            if m.geom_contype[c.geom1] == 2:
-                parts = {int(m.geom_bodyid[g]) - 1 for g in (c.geom1, c.geom2)}
-                if folded or not (parts & set(THIGHS) and parts - set(THIGHS) <= {0, 1, 2}):
-                    deep = max(deep, -c.dist)
-        return deep
+        return max([0.0, *(deep for deep, a, b in self.contacts() if folded or not (b in THIGHS and a in (0, 1, 2, *THIGHS)))])
 
 
 def mat2quat(M):

@@ -52,6 +52,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 6, 1 of 8 | 8, 8, 2 of 8 |
 | Thrown over to 4 sides (700 N), stands again after | 8.2 to 9.8 s | 7.6 to 8.8 s |
 | Lowest point of the skin under the floor: pushed, landing, getting up | 0.9, 4.0, 3.5 cm | 2.2, 3.1, 2.1 cm |
+| Thrown over 8 times by chance, while it gets up: legs in each other, arms in the trunk or a leg, skin under the floor, at most | 2.0, 8.5, 3.4 cm | 2.1, 8.8, 3.6 cm |
 | Movements into each other: soles from the floor | 0.3 mm under to 2.7 mm above | 0.1 mm under to 2.8 mm above |
 | and a landing foot slides at up to | 18 cm/s | 10 cm/s |
 | Walks close by a box: the hanging hand goes into its edge | 5 cm | 9 cm |
@@ -59,7 +60,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 
 The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 
-`python tests/test_engine.py` takes about six minutes; with a word behind it, such as `falls`, only that part runs.
+`python tests/test_engine.py` takes about eight minutes; with a word behind it, such as `falls`, only that part runs.
 
 Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. All of them held a push of 200 N with one step, were thrown over by 700 N and got up again; lowest point 3.1 cm under the floor.
 
@@ -73,6 +74,7 @@ Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with
 - In a deep squat the thighs press up to 10 cm into the belly; the skin does not give way there. That is the work of [NeuralBody](https://github.com/DragonLord1998/NeuralBody).
 - It stops in front of a box and looks for no way round. Give `walk` the corners; [NeuralHome](https://github.com/DragonLord1998/NeuralHome) finds them for its flat.
 - The floor is flat. No stairs, no slopes.
+- On the page the hair goes along with the head as if it were stiff, throws no shadow and passes through the shoulders.
 
 ## The Neural series
 
