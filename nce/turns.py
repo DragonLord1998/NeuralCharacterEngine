@@ -1,5 +1,7 @@
 """Small tools for turns and places. A turn is a 3 x 3 matrix that says how a bone is turned in the room, y is up, z is ahead."""
 
+import math
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -13,7 +15,6 @@ level = lambda v: np.array([v[0], 0.0, v[2]])
 yaw = lambda a: np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
 heading = lambda M: float(np.arctan2(M[0, 2], M[2, 2]))
 wrap = lambda a: (a + np.pi) % (2 * np.pi) - np.pi
-cross = lambda a, b: np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
 ease = lambda t: t * t * t * (10 + t * (6 * t - 15)) if 0 < t < 1 else float(t >= 1)  # starts and ends without a jolt
 soft = lambda t: t * t * (3 - 2 * t) if 0 < t < 1 else float(t >= 1)
 quats = lambda R: Rotation.from_matrix(R).as_quat()
@@ -21,14 +22,32 @@ vectors = lambda R: Rotation.from_matrix(R).as_rotvec()
 turned = lambda v: Rotation.from_rotvec(v).as_matrix()
 
 
+def crosses(a, b):
+    """the same for many: 3 x n and one"""
+    return np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
+
+
+def cross(a, b):
+    """the direction square to both"""
+    (x, y, z), (u, v, w) = a.tolist(), b.tolist()
+    return np.array([y * w - z * v, z * u - x * w, x * v - y * u])
+
+
 def rot(v):
     """matrix of a rotation vector"""
-    a = length(v)
+    x, y, z = float(v[0]), float(v[1]), float(v[2])  # plain numbers: for a single turn that is five times as quick as arrays
+    a = math.sqrt(x * x + y * y + z * z)
     if a < 1e-9:
         return ONE
-    x, y, z = v / a
-    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-    return ONE + np.sin(a) * K + (1 - np.cos(a)) * K @ K
+    x, y, z, c, s = x / a, y / a, z / a, math.cos(a), math.sin(a)
+    k = 1 - c
+    return np.array(
+        [
+            [c + k * x * x, k * x * y - s * z, k * x * z + s * y],
+            [k * x * y + s * z, c + k * y * y, k * y * z - s * x],
+            [k * x * z - s * y, k * y * z + s * x, c + k * z * z],
+        ]
+    )
 
 
 def turn_of(M):

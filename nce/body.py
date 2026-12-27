@@ -7,7 +7,7 @@ import mujoco
 from scipy.spatial import cKDTree
 
 from .rig import HEAVY, LEGS, NAMES
-from .turns import cross, length, unit
+from .turns import crosses, length, unit
 
 mujoco.set_mju_user_warning(lambda text: None)  # a push that breaks the physics is noticed in living.py
 
@@ -379,7 +379,7 @@ class Balance:
                 stand.append(s)
                 mujoco.mj_jacBody(m, d, self.jp, self.jr, FEET[s] + 1)
                 away = self.soles(s, True) - d.xpos[FEET[s] + 1]
-                J = self.jp + np.stack([cross(self.jr, a) for a in away])  # points x 3 x joints
+                J = self.jp + np.stack([crosses(self.jr, a) for a in away])  # points x 3 x joints
                 cols.append((self.edges @ J).reshape(-1, n))
         H = A.T @ A
         H[np.diag_indices(n)] += 1e-4
@@ -490,7 +490,7 @@ class Work:
         for k, places in self.near():
             mujoco.mj_jacBody(m, d, self.jp, self.jr, k + 1)
             for x in places:
-                rows.append(self.edges @ (self.jp + cross(self.jr, x - d.xpos[k + 1])))
+                rows.append(self.edges @ (self.jp + crosses(self.jr, x - d.xpos[k + 1])))
         if rows:
             C = np.concatenate(rows).T
             b = C[:6] / self.B.total

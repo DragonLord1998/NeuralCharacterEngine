@@ -118,7 +118,7 @@ class Engine:
         """a movement: a Motion, a .motion.json file, one of nce.moves.ALL, or None: just stand. fade: seconds until it is fully there.
         A movement with the parts in, loop and out stays in its loop until the next one is asked for, and goes through its way out first.
         Lying on the floor or off balance, it begins when the character stands again"""
-        motion = self.motion(motion)
+        motion, self.waiting = self.motion(motion), None
         if self.busy or self.now and self.now.way_out and self.mix >= 1:
             self.then = motion
             if self.now:
@@ -317,8 +317,11 @@ class Engine:
         if self.living.on:
             R, h = self.balance(t)
         elif self.up:
+            was = self.up.ready
             R, h = self.up.run(t)
-            self.state = "getting up"
+            if self.up.ready and not was:
+                self.tell("getting up", way=self.up.name)
+            self.state = "getting up" if self.up.ready else "lying"
             if self.up.over:
                 self.spot, self.up = self.up.spot, None
                 self.tell("standing")
@@ -382,7 +385,6 @@ class Engine:
             return R, h
         if L.floor:
             self.up = Up(self.rig, R, h, self.things)
-            self.tell("getting up", way=self.up.name)
             L.stop()
         else:  # firm again: the feet are put side by side by the rules of walking
             self.spot = L.spot()

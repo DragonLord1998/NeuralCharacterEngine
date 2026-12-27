@@ -228,8 +228,10 @@ def test_rude_treatment():
         low = min(low, P[:, 1].min())
     e.let_go()
     e.play(None)
-    go(e, 20, until=("standing", "arrived"), every=1000)
-    go(e, 0.5, every=1000)
+    for _ in range(25):
+        go(e, 1, every=1000)
+        if e.state == "standing":
+            break
     print(f"      lowest joint {100 * low:.1f} cm; in the end: {e.state}")
     assert e.state == "standing" and low > -0.08
 

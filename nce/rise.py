@@ -14,8 +14,10 @@ from .limbs import JOINTS, Moment, Way, low
 from .rig import ARMS, CHEST, HIPS, LEGS, SIDE
 from .turns import UP, blend, cross, ease, length, level, rot, turn_of, unit, vectors, yaw
 
-LOOKS = 40  # so many moments of the way are checked beforehand
+LOOKS = 40  # so many moments of the way are checked beforehand,
+LOOKS_AT_ONCE = 6  # and so many of them in one step of the engine
 MOST = 0.20  # metres that anything is lifted at most to keep it out of the floor
+FLESH = 0.10  # metres between the bones and the things around
 LEFT = np.array([1.0, 0.0, 0.0])
 
 
@@ -94,7 +96,7 @@ class Up:
             half = lambda i, j: (x - rig.rest[i]) @ (rig.rest[j] - rig.rest[i]) > 0.5 * length(rig.rest[j] - rig.rest[i]) ** 2
             self.group[(main == a) & half(a, b) | (main == b) & ~half(b, c)] = 5 + k
             self.group[(main == b) & half(b, c) | np.isin(main, rig.kids(c))] = 1 + k
-        self.first = Moment.of(rig, R, hips)
+        self.lies, self.first = (R, hips), Moment.of(rig, R, hips)
         routes = {"back": self.from_back(), "belly": self.from_belly(R)}
         self.name, psi, at = self.choose(routes, R, hips, things)
         times, moments = routes[self.name]
@@ -107,7 +109,14 @@ class Up:
         self.fingers = [j for a in ARMS for j in rig.kids(a[3])[1:]]  # they are straight in all moments; how they lie now fades
         self.curl = vectors(R[rig.up[self.fingers]].transpose(0, 2, 1) @ R[self.fingers]) if self.fingers else None
         self.lift, self.swing = np.zeros((LOOKS, 9)), np.zeros((LOOKS, 4))
-        self.clear()
+        self.ready, self.work = False, self.clear()
+
+    def think(self, looks=None):
+        """looks at so many more moments of the way; it can lie there meanwhile, and no picture has to wait. None: at all of them"""
+        for _ in range(looks or 10**6):
+            if next(self.work, "done") == "done":
+                self.ready = True
+                break
 
     # ---- the moments, looking ahead, the hips above the middle ----
     def hands_down(self, s, out, ahead, fingers):
@@ -237,10 +246,12 @@ class Up:
         best = None
         for _, name, psi, at in options:
             line = np.linspace(P[HIPS], at, 8) * [1, 0, 1] + [0, 0.3, 0]  # not through a wall
-            deep = depth(np.concatenate((shapes[name] @ yaw(psi).T + at, line)), things)
+            way = shapes[name] @ yaw(psi).T + at
+            half = 0.5 * (P[: LEGS[1][3] + 1] + way[: LEGS[1][3] + 1])  # on the way from lying to the first moment
+            deep = depth(np.concatenate((way, half, line)), things)
             if best is None or deep < best[0]:
                 best = deep, name, psi, at
-            if deep < -0.05:
+            if deep < -FLESH:
                 break
         return best[1:]
 
@@ -295,9 +306,13 @@ class Up:
         return d, np.arctan2(cross(m.poles[k], e) @ d, m.poles[k] @ e) if flat else np.nan, flat
 
     def clear(self):
-        """what is too low is lifted, softly before and after"""
-        rig, t = self.rig, np.linspace(0, self.long, LOOKS)
-        ways, flat = np.moveaxis([[self.from_up(m, k)[1:] for k in range(4)] for m in (self.at(s, True) for s in t)], 2, 0)
+        """what is too low is lifted, softly before and after. Pauses after every look"""
+        rig, t, ways = self.rig, np.linspace(0, self.long, LOOKS), []
+        for s in t:
+            m = self.at(s, True)
+            ways.append([self.from_up(m, k)[1:] for k in range(4)])
+            yield
+        ways, flat = np.moveaxis(np.array(ways), 2, 0)
         for k in range(4):  # without jumps from one half turn to the other
             ok = np.isfinite(ways[:, k])
             ways[:, k] = np.interp(t, t[ok], np.unwrap(ways[ok, k])) if ok.any() else 0
@@ -307,6 +322,7 @@ class Up:
                 R, h = self.at(t[i])
                 y = rig.skin(R, rig.joints(R, h), self.some)[:, 1]
                 under[i] = [y[self.group == k].min() for k in range(9)]
+                yield
             allowed = np.minimum(0.0, under[0]) * np.maximum(0.0, 1 - 2.5 * t[:, None] / self.long)  # as deep as it lies now, less and less
             need = np.clip(allowed - under, 0, MOST)
             if need.max() < 0.002:
@@ -323,6 +339,9 @@ class Up:
         self.under = under
 
     def run(self, dt):
+        if not self.ready:
+            self.think(LOOKS_AT_ONCE)
+            return self.lies
         self.t += dt
         return self.at(self.t)
 

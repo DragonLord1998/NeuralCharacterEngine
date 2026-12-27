@@ -10,7 +10,7 @@ import mujoco
 
 from .body import ARMED, BONES, BOXES, EVERY, FEET, G, KNEES, ON, PART, PARTS, STEP, THIGHS, Balance, mat2quat
 from .rig import ARMS, LEGS
-from .turns import cross, heading, level, rot, turn_of, turned, vectors, yaw
+from .turns import UP, cross, heading, level, rot, turn_of, turned, vectors, yaw
 
 STAND, LIFT, FALL = "stand", "lift", "fall"
 TUNE = dict(
@@ -401,7 +401,7 @@ class Living:
                 wishes.append((np.full(3, 600.0), J, -25 * (J @ d.qvel) - j))
                 R = d.xmat[k + 1].reshape(3, 3)
                 up = R @ self.flat[s].T[:, 1]  # flat on the floor
-                wishes.append((np.full(3, 200.0), Jr, N["foot_k"] * cross(up, [0.0, 1.0, 0.0]) - 1.6 * np.sqrt(N["foot_k"]) * (Jr @ d.qvel) - jr))
+                wishes.append((np.full(3, 200.0), Jr, N["foot_k"] * cross(up, UP) - 1.6 * np.sqrt(N["foot_k"]) * (Jr @ d.qvel) - jr))
         d.qfrc_applied[6:] = C.solve(wishes, self.feet)
 
     def aim(self, M, fall, dt):
