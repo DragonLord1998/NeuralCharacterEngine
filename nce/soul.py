@@ -15,6 +15,7 @@ HEAD_FAST, HEAD_MOST = 7.0, np.array([1.05, 0.70])  # the same for the head: to 
 SHARE = 0.80  # of the way to what it looks at is done by the head, the rest by the eyes
 CALM_IN, CALM_OUT = 2.6, 7.0  # 1/s: how quickly it relaxes when nothing moves it, and gives that up again
 CURL = 0.30  # how far relaxed fingers bend, radians for each joint
+FINGERS = [("thumb", (0.4, 0.5, 0.5))] + [(f, (0.55, 0.8, 0.65)) for f in ("index", "middle", "ring", "little")]  # and how much of it each joint does
 SHIFT = (0.012, 0.024)  # metres that the weight goes to one side
 SHIFT_EVERY = (5.0, 13.0)  # seconds
 TILT = 1.9  # radians of hip tilt for each metre of shift
@@ -65,12 +66,15 @@ class Soul:
         self.above = [j for j in range(len(rig.names)) if j != CHEST and CHEST in self.chain(j)]
         self.arms = [rig.kids(a[0]) for a in ARMS]
         self.eye = [rig.at.get(f"eye_{s}") for s in "lr"]
-        self.fingers = {}  # (side, bones from the hand outwards, how it wanders)
-        for s, a in enumerate(ARMS):
-            for f in ("thumb", "index", "middle", "ring", "little"):
-                line = [rig.at[k] for k in (f"{f}_{n}_{'lr'[s]}" for n in (1, 2, 3)) if k in rig.at]
+        self.fingers, much, joints = [], [], []  # how each finger wanders, how much it bends, and its bones: (finger, bone, how much of that)
+        for s in (0, 1):
+            for f, (name, bent) in enumerate(FINGERS):
+                line = [rig.at[k] for k in (f"{name}_{n}_{'lr'[s]}" for n in (1, 2, 3)) if k in rig.at]
                 if line:
-                    self.fingers[s, f] = line, Wander(self.dice, self.dice.uniform(1.2, 3.4))
+                    joints += [(len(self.fingers), j, b) for j, b in zip(line, np.cumsum(bent))]  # each bone goes along with the one before
+                    self.fingers.append(Wander(self.dice, self.dice.uniform(1.2, 3.4)))
+                    much.append(-SIDE[s] * CURL * ((0.75 + 0.16 * (f - 1)) if f else 0.35 * (0.75 + 0.16 * 4)))
+        self.curl, (self.finger, self.finger_bones, self.bent) = np.array(much), (np.array(x) for x in zip(*joints)) if joints else [()] * 3
         r = rig.rest
         self.between = np.mean([r[e] for e in self.eye if e is not None], 0) - r[HEAD] if any(self.eye) else np.array([0.0, 0.09, 0.09])
 
@@ -167,13 +171,13 @@ class Soul:
 
     def hands(self, R, dt, calm):
         """fingers that do nothing are a little bent, and never quite still"""
-        for (s, f), (line, wander) in self.fingers.items():
-            n = ("index", "middle", "ring", "little", "thumb").index(f)
-            one = CURL * (0.35 + 0.65 * calm) * (0.75 + 0.16 * n) * (1 + 0.30 * wander.step(dt)) * (0.35 if f == "thumb" else 1.0)
-            angle = 0.0
-            for k, j in enumerate(line):
-                angle += one * ((0.55, 0.8, 0.65) if f != "thumb" else (0.4, 0.5, 0.5))[k]
-                R[j] = R[j] @ rot(np.array([0.0, 0.0, -SIDE[s] * angle]))
+        if not self.fingers:
+            return
+        wander = np.array([w.step(dt) for w in self.fingers])
+        a = (self.curl * (0.35 + 0.65 * calm) * (1 + 0.30 * wander))[self.finger] * self.bent
+        x, y, z = np.moveaxis(R[self.finger_bones], 2, 0)
+        c, s = np.cos(a)[:, None], np.sin(a)[:, None]
+        R[self.finger_bones] = np.stack((x * c + y * s, y * c - x * s, z), 2)
 
     def look(self, R, h, dt, alert):
         """the eyes jump there, the head follows and does most of it in the end"""

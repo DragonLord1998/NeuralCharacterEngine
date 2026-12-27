@@ -21,7 +21,7 @@ Metres, seconds, radians, newtons. **y** is up, the character begins at 0, 0 and
 | `places` | bones × 3: where each bone begins |
 | `matrices` | bones × 3 × 4 for a graphics card: they move the points of the file |
 | `state` | `standing`, `playing`, `walking`, `led`, `balancing`, `stepping`, `falling`, `lying`, `getting up` |
-| `effort` | `{"shin_l": 0.12, ...}`: how hard each joint works, 0 to 1 of what it can. A joint has the name of the bone it moves, so `shin_l` is the left knee |
+| `effort` | `{"shin_l": 0.12, ...}`: how hard each joint works, 0 to 1 of what it can. A joint has the name of the bone it moves, so `shin_l` is the left knee. On a slow device `Engine(character, effort_every=4)` works it out in every fourth step only |
 | `torque` | the same in newton metres |
 | `breath` | how far it has breathed in: 0 to about 1 at rest, more after hard work |
 | `events` | what happened in the last step, as `(name, details)`: `pushed`, `held`, `let go`, `led`, `touched`, `step`, `balanced`, `falling`, `getting up`, `standing`, `arrived`, `interrupted`, `done` |

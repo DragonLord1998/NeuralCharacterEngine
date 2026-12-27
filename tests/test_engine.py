@@ -339,6 +339,21 @@ def test_gaze_effort_and_breath(who="alex"):
     assert 25 < turned < 46 and calm["shin_l"] < 0.15 and knee > calm["shin_l"] + 0.1 and set(e.effort) <= set(c.roles)
 
 
+def test_effort_now_and_then():
+    """on a slow device it is enough to look at every fourth step how hard the joints work"""
+    seen = []
+    for every in (1, 4):
+        e = Engine(character("sam"), effort_every=every)
+        e.play("squat")
+        t = time.process_time()
+        rows = [list(e.effort.values()) for _ in range(180) if e.step(1 / 60)]
+        seen.append((np.array(rows), (time.process_time() - t) / 180 * 1000))
+    (often, a), (seldom, b) = seen
+    off = np.abs(often - seldom).max(), np.abs(often - seldom).mean()
+    print(f"      a step of 1/60 s takes {b:.1f} ms instead of {a:.1f}; effort is off by {100 * off[0]:.0f}% at most, {100 * off[1]:.1f}% on average")
+    assert off[0] < 0.15 and off[1] < 0.02
+
+
 def test_rude_treatment(who="alex"):
     """everything at once, by chance: nothing breaks, and in the end it stands again"""
     dice = np.random.default_rng(5)

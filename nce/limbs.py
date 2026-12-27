@@ -43,8 +43,7 @@ class Moment:
         toes = [-turn_of(R[l[2]].T @ R[l[3]])[0] for l in LEGS]
         turns = R[[HIPS, SPINE, CHEST, NECK, HEAD, LEGS[0][2], LEGS[1][2], ARMS[0][3], ARMS[1][3]]]
         m = cls(turns, P[[HIPS, LEGS[0][2], LEGS[1][2], ARMS[0][3], ARMS[1][3]]], poles, toes)
-        plain, _ = m.pose(rig)
-        m.shrug = np.stack([turn_of(plain[a[0]].T @ R[a[0]]) for a in ARMS])
+        m.shrug = np.stack([turn_of(m.collar(rig, P[a[0]], s).T @ R[a[0]]) for s, a in enumerate(ARMS)])
         plain, _ = m.pose(rig)
         for i, j in enumerate(j for l in JOINTS for j in l[:2]):
             m.twist[i] = twist_of(plain[j].T @ R[j], rig.axes[j][:, 0])
@@ -68,16 +67,18 @@ class Moment:
             R[rig.kids(t)] = R[a] @ rot(np.array([-self.toes[s], 0.0, 0.0])) if rig.bends[s] else R[a]
             c, u, _, w = ARMS[s]
             P[c] = on(c)
-            C = self.turns[2]
-            reach = (C.T @ (self.places[3 + s] - P[c]) - (r[u] - r[c])) * [SIDE[s], 1, 1]
-            lift, ahead = 0.35 * np.clip(reach[1] / rig.arm[s] + 0.2, 0, 1), 0.35 * np.clip(reach[2] / rig.arm[s], -0.5, 1)
-            R[c] = (
-                C @ rot(np.array([0.0, -SIDE[s] * ahead, SIDE[s] * lift])) @ rot(self.shrug[s])
-            )  # the shoulder goes along with a hand that reaches out
+            R[c] = self.collar(rig, P[c], s) @ rot(self.shrug[s])
             P[u] = on(u)
             self.limb(rig, R, P[u], 2 + s)
             R[rig.kids(w)] = self.turns[7 + s]
         return R, self.places[0].copy()
+
+    def collar(self, rig, at, s):
+        """how a collar bone that begins there is turned: the shoulder goes along with a hand that reaches out"""
+        (c, u, _, _), C = ARMS[s], self.turns[2]
+        reach = C.T @ (self.places[3 + s] - at) - (rig.rest[u] - rig.rest[c])
+        lift, ahead = 0.35 * min(max(reach[1] / rig.arm[s] + 0.2, 0.0), 1.0), 0.35 * min(max(reach[2] / rig.arm[s], -0.5), 1.0)
+        return C @ rot(np.array([0.0, -SIDE[s] * ahead, SIDE[s] * lift]))
 
     def limb(self, rig, R, S, k):
         """both bones of a leg or an arm, from where it begins to where its end should be"""
@@ -91,9 +92,10 @@ class Moment:
             if twist:
                 R[j] = R[j] @ rot(rig.axes[j][:, 0] * twist)
 
-    def frames(self, rig):
-        """how legs and arms are turned as a whole: along the way from hip to ankle, and across the plane in which the knee bends"""
-        R, h = self.pose(rig)
+    def frames(self, rig, pose=None):
+        """how legs and arms are turned as a whole: along the way from hip to ankle, and across the plane in which the knee bends. pose: this
+        moment as turns and hips, if they are known already"""
+        R, h = pose or self.pose(rig)
         P, out = rig.joints(R, h), []
         for (a, _, c), pole in zip(JOINTS, self.poles):
             u = unit(P[c] - P[a])
@@ -165,7 +167,7 @@ class Fade:
         # trunk, head and fingers through the room, the arms as they hang on the chest, the legs as a whole
         n, arms = len(R0), [j for a in ARMS for j in rig.kids(a[0])]
         on = [rig.up[j] for j in arms]
-        go = self.between(*(np.concatenate((R, R[on].transpose(0, 2, 1) @ R[arms], M.frames(rig)[:2])) for R, M in ((R0, a), (R1, b))))
+        go = self.between(*(np.concatenate((R, R[on].transpose(0, 2, 1) @ R[arms], M.frames(rig, (R, h))[:2])) for M, (R, h) in ((a, A), (b, B))))
         R = go(slice(n), m)
         for j, p, B in zip(arms, on, go(slice(n, n + len(arms)), m)):
             R[j] = R[p] @ B

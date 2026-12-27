@@ -16,7 +16,8 @@ from . import moves
 from .body import BONES, PARTS, Body, Work
 from .limbs import Fade
 from .living import FALL, LIFT, Living
-from .motion import Motion
+from .many import Skin, joints
+from .motion import Motion, matrices, rows
 from .rig import HIPS, LEGS, Rig, placed
 from .rise import Routes, Up
 from .soul import Soul
@@ -36,11 +37,12 @@ class Playing:
         self.stay = motion.parts.get("loop")  # pictures between which it goes round until it is asked for something else
         feet = np.flatnonzero(np.isin(rig.main, [j for l in LEGS for j in rig.kids(l[2])]))
         some = np.r_[feet[:: max(1, len(feet) // 300)], np.arange(0, len(rig.v), max(1, len(rig.v) // 500))]
-        n = len(motion.hips)
-        low = np.empty(n)
-        for k in range(n):
-            R, h = self.raw(k / motion.fps)
-            low[k] = rig.skin(R, rig.joints(R, h), some)[:, 1].min()
+        n, c = len(motion.hips), rig.c
+        self.bone = rig.real.copy()  # the bone of the character that each bone here goes along with
+        for j in np.flatnonzero(rig.real < 0):  # a collar bone or toes that this character does not have
+            self.bone[j] = self.bone[rig.up[j]]
+        R = np.concatenate((matrices(motion.turns), np.broadcast_to(np.eye(3), (n, 1, 3, 3))), 1)[:, rows(c, motion.bones)[self.bone]]
+        low = Skin(rig, some).heights(R, joints(rig, R, motion.hips * c.tall / rig.size)).min(1)  # in every picture
         still = low - np.percentile(low, 20)  # it stands on the floor for a good part of the time; jumps stay jumps
         up = np.maximum(0.0, -still)
         near = [
@@ -70,11 +72,7 @@ class Playing:
 
     def raw(self, t):
         R, h = self.motion.on(self.rig.c, t)
-        own = np.where(self.rig.real >= 0, self.rig.real, 0)
-        out = R[own]
-        for j in np.flatnonzero(self.rig.real < 0):  # a collar bone or toes that this character does not have
-            out[j] = out[self.rig.up[j]]
-        return out, h / self.rig.size
+        return R[self.bone], h / self.rig.size
 
     def at(self, t):
         m = self.motion
@@ -97,12 +95,13 @@ class Engine:
     weight    kilograms, from the volume of the skin
     """
 
-    def __init__(self, character, seed=1):
+    def __init__(self, character, seed=1, effort_every=1):
+        """seed: for whatever happens by chance; effort_every: how hard the joints work is looked at in every so many steps, see `Work`"""
         self.character = character
         rig = self.rig = Rig(character)
         self.body = Body(rig)
         self.weight, self.closed = self.body.weight, self.body.doubt < 0.005
-        self.living, self.walker, self.soul, self.worker = Living(self.body), Walk(rig), Soul(rig, seed), Work(self.body)
+        self.living, self.walker, self.soul, self.worker = Living(self.body), Walk(rig), Soul(rig, seed), Work(self.body, effort_every)
         self.routes, self.up = Routes(rig, self.body.rounds()), None  # the ways from the floor, and the one it is on while it gets up
         self.spot = (0.0, 0.0, 0.0)  # where it stands: x, z, angle
         self.now, self.then, self.old, self.fade, self.mix, self.long = None, None, None, None, 1.0, FADE

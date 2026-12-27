@@ -38,6 +38,7 @@ class Motion:
     def __init__(self, bones, turns, hips, fps=30, loop=False, name="", parts=None, about=None):
         self.bones, self.fps, self.loop, self.name, self.parts, self.about = list(bones), fps, bool(loop), name, parts or {}, about or {}
         self.turns, self.hips = np.array(turns, float), np.array(hips, float)
+        self.known = None, None  # the last character it was asked for, and its `rows`
         if self.turns.shape != (len(self.hips), len(self.bones), 4):
             raise ValueError(f"{self.turns.shape} turns do not fit {len(self.hips)} pictures of {len(self.bones)} bones")
         for k in range(1, len(self.turns)):
@@ -58,7 +59,9 @@ class Motion:
     def on(self, c, t):
         """the same for one character: a 3 x 3 turn for every bone, and the place of the hips in metres"""
         q, h = self.at(t)
-        return spread(c, dict(zip(self.bones, matrices(q)))), h * c.tall
+        if self.known[0] is not c:
+            self.known = c, rows(c, self.bones)
+        return np.concatenate((matrices(q), np.eye(3)[None]))[self.known[1]], h * c.tall
 
     # ---- files ----
     def save(self, path):
@@ -80,10 +83,15 @@ class Motion:
         return cls(d["bones"], turns, get("hips", "<f4").reshape(n, 3), d["fps"], d["loop"], d["name"], d["parts"], d["about"])
 
 
-def spread(c, turns):
-    """turns by role -> turns of every bone of a character. A bone without its own goes along with the one it hangs on"""
-    own = {c.roles[r]: R for r, R in turns.items() if r in c.roles}
-    out = np.empty((len(c.parent), 3, 3))
+def rows(c, roles):
+    """which of the turns of some roles every bone of a character takes: its own, or that of the bone it hangs on, or the one after the last"""
+    own = {c.roles[r]: k for k, r in enumerate(roles) if r in c.roles}
+    out = np.full(len(c.parent), len(roles))
     for j, p in enumerate(c.parent):
-        out[j] = own[j] if j in own else out[p] if p >= 0 else np.eye(3)
+        out[j] = own[j] if j in own else out[p] if p >= 0 else out[j]
     return out
+
+
+def spread(c, turns):
+    """turns by role -> turns of every bone of a character"""
+    return np.stack((*turns.values(), np.eye(3)))[rows(c, turns)]

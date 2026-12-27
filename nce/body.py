@@ -508,17 +508,23 @@ class Work:
 
     NEAR = 0.02  # metres: skin this close to the floor carries weight
 
-    def __init__(self, body):
+    def __init__(self, body, every=1):
+        """every: it changes slowly, so on a slow device it is enough to look at every so many steps"""
+        self.every, self.steps, self.time = every, 0, 0.0
         self.B, self.m, self.d = body, body.model, mujoco.MjData(body.model)
         self.q, self.v, self.a, self.pull = None, None, None, np.zeros(len(PARTS) - 1)
         self.jp, self.jr = np.zeros((3, self.m.nv)), np.zeros((3, self.m.nv))
         self.edges = np.array([[0.75, 1, 0], [-0.75, 1, 0], [0, 1, 0.75], [0, 1, -0.75]])
 
     def forget(self):
-        self.q = None
+        self.q, self.steps, self.time = None, 0, 0.0
 
     def see(self, R, hips, dt):
         """the next pose, dt later -> Nm of every joint, for somebody of 60 kg"""
+        self.steps, self.time = self.steps + 1, self.time + dt
+        if (self.steps - 1) % self.every:
+            return self.pull
+        dt, self.time = self.time, 0.0
         m, d = self.m, self.d
         q = np.zeros(m.nq)
         q[:] = m.qpos0
