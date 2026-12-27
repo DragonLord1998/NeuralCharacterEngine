@@ -40,6 +40,10 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 - [x] Say how hard each joint works
 - [ ] Later: a small network that learns to balance
 
+## From a web page, while it runs
+
+Everything here is also at `https://dragonlord1998.github.io/NeuralCharacterEngine/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: the characters (`examples/alex.glb`), and the modules of Python for Pyodide. `browser.json` says what there is to load. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
+
 ## Measured
 
 By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. The two characters are of different makers and have different skeletons; both are 1.66 m tall.

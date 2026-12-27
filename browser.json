@@ -1,0 +1,14 @@
+{
+  "name": "NeuralCharacterEngine",
+  "interface": 1,
+  "python": {
+    "nce": {
+      "at": "nce",
+      "files": ["__init__.py", "body.py", "character.py", "engine.py", "gltf.py", "limbs.py", "living.py", "many.py", "motion.py", "moves.py", "rig.py", "rise.py", "roles.py", "soul.py", "turns.py", "walk.py"]
+    }
+  },
+  "files": {
+    "characters": ["examples/alex.glb", "examples/sam.glb"],
+    "moves": ["examples/moves/bow.motion.json", "examples/moves/idle.motion.json", "examples/moves/squat.motion.json", "examples/moves/step_touch.motion.json", "examples/moves/stretch.motion.json", "examples/moves/wave.motion.json"]
+  }
+}

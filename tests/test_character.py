@@ -1,5 +1,6 @@
 """Loads the example character, finds its bones, and brings files of other makers into the common pose."""
 
+import json
 import inspect
 import tempfile
 from pathlib import Path
@@ -153,6 +154,17 @@ def test_motion_file(who="alex"):
     hand, arm = c.roles["hand_l"], c.roles["forearm_l"]
     assert np.allclose(R[hand], R[arm]) and np.allclose(matrices(k.at(0.0)[0])[2], np.eye(3), atol=1e-3)
     assert np.abs(R[arm] @ R[arm].T - np.eye(3)).max() < 1e-9
+
+
+def test_list_for_the_browser():
+    """browser.json names what a page can load from here while it runs: every module of Python, and nothing that is not there"""
+    root = Path(__file__).resolve().parents[1]
+    d = json.loads((root / "browser.json").read_text(encoding="utf-8"))
+    p = d["python"]["nce"]
+    there = {f.name for f in (root / p["at"]).glob("*.py")} - {"demo.py", "__main__.py"}
+    assert there == set(p["files"]), there ^ set(p["files"])
+    for f in (f for v in (*d["files"].values(), d.get("modules", {}).values()) for f in v):
+        assert (root / f).is_file(), f
 
 
 if __name__ == "__main__":
