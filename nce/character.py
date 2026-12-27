@@ -42,6 +42,7 @@ class Character:
     joints          where the bones begin, in the common pose, feet on the floor (metres)
     points, faces   the skin in the common pose; bones, weights: the four bones each point hangs on
     made            the turn that brings each bone from the pose of the file into the common pose
+    uv, looks       from a .glb file: where each point lies on the pictures; {part: {'colour': (r, g, b), 'picture': (kind, bytes) or None}}
     """
 
     def __init__(self, names, parent, joints, points, faces, bones, weights, roles=None, parts=None):
@@ -53,6 +54,7 @@ class Character:
         joints, points = np.asarray(joints, float)[order], np.asarray(points, float)
         self.faces, self.bones, self.weights = np.asarray(faces, np.int64), to[np.asarray(bones)], np.asarray(weights, float)
         self.weights = self.weights / np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
+        self.uv, self.looks = np.zeros((len(points), 2)), {}
         self.parts = parts or [("skin", 0, len(self.faces))]  # (material, from, to) of the faces
         self.roles = names_of.find(self.names, list(self.parent), note=roles)
         names_of.check(self.roles, self.names, list(self.parent))
@@ -173,7 +175,7 @@ def load(path, roles=None):
         raise ValueError(f"{path} has no skeleton")
     used = sorted({j for s in d["skins"] for j in s["joints"]})
     own = {j: k for k, j in enumerate(used)}
-    P, B, W, F, parts, n = [], [], [], [], [], 0
+    P, B, W, F, T, parts, looks, n = [], [], [], [], [], [], {}, 0
     bind = {}
     for i, node in enumerate(nodes):
         if "mesh" not in node or "skin" not in node:
@@ -195,7 +197,9 @@ def load(path, roles=None):
             name = d["materials"][q["material"]].get("name", "") if "material" in q else ""
             size = sum(len(k) for k in F)
             parts.append((name or f"part {len(parts)}", size, size + len(f) // 3))
+            looks[parts[-1][0]] = look(g, q.get("material"))
             P.append(x)
+            T.append(g.array(a["TEXCOORD_0"]) if "TEXCOORD_0" in a else np.zeros((len(x), 2)))
             B.append(np.array([own[j] for j in s["joints"]])[b])
             W.append(w)
             F.append(f.reshape(-1, 3) + n)
@@ -214,9 +218,24 @@ def load(path, roles=None):
     if vrm:
         note = {r: nodes[k].get("name", str(k)) for r, k in names_of.from_vrm(vrm).items()}
     names = [nodes[j].get("name", str(j)) for j in used]
-    return Character(
+    c = Character(
         names, [above(j) for j in used], joints, np.concatenate(P), np.concatenate(F), np.concatenate(B), np.concatenate(W), roles=note, parts=parts
     )
+    c.uv, c.looks = np.concatenate(T).astype(float), looks
+    return c
+
+
+def look(g, material):
+    """colour (as light, not as it is stored in pictures) and picture of a part"""
+    m = g.json["materials"][material].get("pbrMetallicRoughness", {}) if material is not None else {}
+    picture = None
+    if "baseColorTexture" in m:
+        image = g.json["images"][g.json["textures"][m["baseColorTexture"]["index"]].get("source", 0)]
+        if "bufferView" in image:
+            v = g.json["bufferViews"][image["bufferView"]]
+            at = v.get("byteOffset", 0)
+            picture = image.get("mimeType", "image/png"), bytes(g.bin[at : at + v["byteLength"]])
+    return dict(colour=tuple(m.get("baseColorFactor", (1, 1, 1, 1))[:3]), picture=picture)
 
 
 def local(n):
