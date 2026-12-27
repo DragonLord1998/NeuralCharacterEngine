@@ -14,8 +14,9 @@ from others import ALL, character
 
 import nce
 from nce import Engine, moves
-from nce.body import PARTS, THIGHS, without_sheets
+from nce.body import without_sheets
 from nce.rig import LEGS
+from nce.rise import Limbs
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
@@ -128,27 +129,26 @@ def test_falls_and_gets_up(who="alex"):
 
 
 def test_gets_up_however_it_lies(who="alex"):
-    """thrown over in ways that nobody chose: the four of the test before would show too kind a picture"""
+    """thrown over in ways that nobody chose: the four of the test before would show too kind a picture. Measured on the body as it is drawn"""
     e, dice, seen = fresh(who), np.random.default_rng(3), []
-    leg = {k for k, p in enumerate(PARTS) if p[0].split("_")[0] in ("thigh", "shin", "foot", "toes")}
     for _ in range(8):
         e.place(0, 0)
         shove(e, dice.uniform(550, 850), dice.uniform(0, 2 * np.pi))
         go(e, 20, until=("getting up",), every=1000)
         assert e.up, "it did not fall, or does not get up"
-        legs, arms, low, fast, last = 0.0, 0.0, 9.0, 0.0, None
+        limbs, legs, arms, low, fast, last, t, lay = Limbs(e.body.rounds()), 0.0, 0.0, 9.0, 0.0, None, 0.0, 0.0
         for _ in range(int(15 / DT)):
+            P = e.rig.joints(*e.last)
+            deep = limbs.look(e.last[0], P)[0]
+            lay = np.maximum(0.0, deep) if last is None else lay  # what lies in each other already may take a moment to come out
+            deep = (deep - lay * max(0.0, 1 - t / 1.5)) * e.rig.size
+            legs, arms = max(legs, deep[limbs.legs].max()), max(arms, deep[~limbs.legs].max())
+            low = min(low, float(e.rig.skin(e.last[0], P, slice(None, None, 6))[:, 1].min()) * e.rig.size)
+            fast, last = max(fast, 0.0 if last is None else np.linalg.norm(e.places - last, axis=1).max() / DT), e.places.copy()
             e.step(DT)
+            t += DT
             if e.state == "standing":
                 break
-            fast, last = max(fast, 0.0 if last is None else np.linalg.norm(e.places - last, axis=1).max() / DT), e.places.copy()
-            low = min(low, float(e.rig.skin(*e.shown, slice(None, None, 6))[:, 1].min()) * e.rig.size)
-            e.body.set(*e.last)
-            for deep, a, b in e.body.contacts():
-                if {a, b} <= leg:
-                    legs = max(legs, deep * e.rig.size)
-                elif not (b in THIGHS and a <= 2):  # the thighs may press into the belly
-                    arms = max(arms, deep * e.rig.size)
         assert e.state == "standing"
         seen.append((legs, arms, -low, fast))
     legs, arms, low, fast = np.array(seen).T
@@ -156,7 +156,7 @@ def test_gets_up_however_it_lies(who="alex"):
         f"      8 falls by chance: legs in each other {100 * legs.max():.1f} cm at most, arms in anything {100 * arms.max():.1f} cm "
         f"({100 * np.median(arms):.1f} cm as a rule), {100 * low.max():.1f} cm under the floor, fastest point {fast.max():.1f} m/s"
     )
-    assert legs.max() < 0.05 and low.max() < 0.05 and fast.max() < 4
+    assert legs.max() < 0.05 and arms.max() < 0.1 and low.max() < 0.05 and fast.max() < 4
 
 
 def test_other_characters():

@@ -49,27 +49,27 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Weight, from the volume of the closed skin at 985 kg/m³ | 43.4 kg | 52.4 kg |
 | Stands for 20 s: feet move | 0.0 mm | 0.0 mm |
 | The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
-| Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 6, 1 of 8 | 8, 8, 2 of 8 |
-| Thrown over to 4 sides (700 N), stands again after | 8.2 to 9.8 s | 7.6 to 8.8 s |
-| Lowest point of the skin under the floor: pushed, landing, getting up | 0.9, 4.0, 3.5 cm | 2.2, 3.1, 2.1 cm |
-| Thrown over 8 times by chance, while it gets up: legs in each other, arms in the trunk or a leg, skin under the floor, at most | 2.0, 8.5, 3.4 cm | 2.1, 8.8, 3.6 cm |
+| Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 8, 0 of 8 | 8, 8, 2 of 8 |
+| Thrown over to 4 sides (700 N), stands again after | 8.1 to 9.6 s | 7.6 to 11.7 s |
+| Lowest point of the skin under the floor: pushed, landing, getting up | 1.4, 3.0, 2.9 cm | 2.2, 3.2, 2.7 cm |
+| Thrown over 8 times by chance, while it gets up: legs in each other, arms in the trunk or a leg, skin under the floor, at most | 1.0, 3.8, 3.3 cm | 2.1, 3.3, 3.4 cm |
 | Movements into each other: soles from the floor | 0.3 mm under to 2.7 mm above | 0.1 mm under to 2.8 mm above |
 | and a landing foot slides at up to | 18 cm/s | 10 cm/s |
-| Walks close by a box: the hanging hand goes into its edge | 5 cm | 9 cm |
-| One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 4, 12, 12 ms | 3, 8, 11 ms |
+| Walks close by a box: the hanging hand goes into its edge | 4 cm | 10 cm |
+| One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 4, 10, 12 ms | 3, 9, 12 ms |
 
 The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 
 `python tests/test_engine.py` takes about eight minutes; with a word behind it, such as `falls`, only that part runs.
 
-Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. All of them held a push of 200 N with one step, were thrown over by 700 N and got up again; lowest point 3.1 cm under the floor.
+Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. All of them held a push of 200 N with one step, were thrown over by 700 N and got up again; lowest point 3.5 cm under the floor.
 
 ## Still open
 
 - Harder pushes throw it over more often than they would a sporty person, and it never takes a run or holds on to anything.
 - Pushed while a movement has it sitting or lying, it tries to stand, and usually falls.
-- The longest step while it decides how to get up takes about 0.1 s, which can be seen as a short stop.
-- While it gets up, an arm goes 4 to 6 cm into the trunk or a leg as a rule, mostly where it lay under the body; in one of 48 falls it was 16 cm.
+- Before it gets up it lies for two to four seconds and decides how. The longest step of that takes about 0.1 s, which can be seen as a short stop.
+- While it gets up, legs can still go into each other: 5.7 cm in one of 48 more falls that were looked at. Arms went no deeper than 3.5 cm into anything there.
 - Getting up close to a wall, the head or an arm can reach about 12 cm into it.
 - In a deep squat the thighs press up to 10 cm into the belly; the skin does not give way there. That is the work of [NeuralBody](https://github.com/DragonLord1998/NeuralBody).
 - It stops in front of a box and looks for no way round. Give `walk` the corners; [NeuralHome](https://github.com/DragonLord1998/NeuralHome) finds them for its flat.

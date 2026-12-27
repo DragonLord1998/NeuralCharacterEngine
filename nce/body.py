@@ -53,6 +53,7 @@ THICK = {"chest": ((-0.2, 0.9),), "neck": ((0.6, 1.5),)}
 for _s in "lr":
     THICK |= {f"upper_arm_{_s}": ((0.25, 1.0),), f"forearm_{_s}": ((0.0, 1.0),), f"hand_{_s}": ((0.0, 0.8),)}
     THICK |= {f"thigh_{_s}": ((0.22, 0.6), (0.6, 1.0)), f"shin_{_s}": ((0.0, 0.5), (0.5, 1.0)), f"foot_{_s}": ((0.0, 1.0),)}
+FIRM, SOFT = 2, 4  # what a round piece is for the others: limbs, chest and neck meet each other, the belly stops only forearms and hands
 CLOTHES = 0.006  # metres: so much thicker, for what is worn
 CORD, BACKWARDS = 0.05, 0.05  # metres from a joint where its cords are fixed; radians that knee or elbow can be bent the wrong way
 # how far a hip lets the thigh go, in degrees: not more than the second number away from a direction (out, up, ahead)
@@ -176,6 +177,7 @@ class Body:
             q = q[i]
             self.touch[k] = q - (q - c) * np.minimum(0.4, 0.012 / np.maximum(np.linalg.norm(q - c, axis=1), 1e-6))[:, None]
         self.thick = {PART[n]: self.tubes(PART[n], skin == PART[n], pieces) for n, pieces in THICK.items()}
+        self.belly = [self.core(k) for k in (0, 1)]  # arms cannot go through it; thighs may press into it
         self.model = mujoco.MjModel.from_xml_string(self.words())
         self.cord = self.model.tendon_range[:, 1].copy()
         self.data = mujoco.MjData(self.model)
@@ -246,8 +248,12 @@ class Body:
                     t += f'<geom type="sphere" size="0.008" pos="{num(p + [0, 0.008, 0])}" contype="0" conaffinity="1" friction="0.9 0.01 0.001"/>'
             for p in self.touch[k]:
                 t += f'<geom type="sphere" size="0.01" pos="{num(p)}" contype="0" conaffinity="1" friction="0.7 0.01 0.001" priority="1" solref="0.01 1"/>'
-            for a, e, wide in self.thick.get(k, ()):
-                t += f'<geom type="capsule" size="{wide:.4g}" fromto="{num(a)} {num(e)}" contype="2" conaffinity="2" condim="1" solref="0.012 1"/>'
+            piece_ = lambda a, e, wide, own, meets: (
+                f'<geom type="capsule" size="{wide:.4g}" fromto="{num(a)} {num(e)}" contype="{own}" conaffinity="{meets}" condim="1" solref="0.012 1"/>'
+            )
+            lower_arm = PARTS[k][0].split("_")[0] in ("forearm", "hand")
+            t += "".join(piece_(*piece, FIRM, FIRM + SOFT * lower_arm) for piece in self.thick.get(k, ()))
+            t += "".join(piece_(*piece, SOFT, 0) for part, _, *piece in self.belly if part == k)
             for name, (_, *ends) in cords.items():
                 t += "".join(f'<site name="{name}_{q}" pos="{num(p)}" size="0.004"/>' for q, (i, p) in enumerate(ends) if i == k)
             return t + "".join(body(i) for i in range(len(PARTS)) if ON[i] == k) + "</body>"
@@ -297,7 +303,7 @@ class Body:
     def part_legs(self):
         """strong thighs touch when somebody just stands. Flesh gives way there, so the legs are only as thick as leaves room to shift the weight"""
         m, d = self.model, self.data
-        legs = [[g for g in range(m.ngeom) if m.geom_contype[g] == 2 and m.geom_bodyid[g] - 1 in l] for l in zip(THIGHS, KNEES, FEET)]
+        legs = [[g for g in range(m.ngeom) if m.geom_contype[g] == FIRM and m.geom_bodyid[g] - 1 in l] for l in zip(THIGHS, KNEES, FEET)]
         for a in legs[0]:
             for b in legs[1]:
                 gap = mujoco.mj_geomDistance(m, d, a, b, 1.0, None)
@@ -336,21 +342,33 @@ class Body:
             d.qvel[3 + 3 * i : 6 + 3 * i] = R[i].T @ (w[i] - w[ON[i]])
         mujoco.mj_forward(self.model, d)
 
-    def legs(self):
-        """the round pieces of both legs: bone, both ends in its axes, how thick"""
+    def rounds(self):
+        """the round pieces that the body consists of, as thick as they are here: part, bone, both ends in its axes, how thick"""
         m, out = self.model, []
-        for s in "lr":
-            out.append([])
-            for p in (PART[f"{w}_{s}"] for w in ("thigh", "shin", "foot")):
-                wide = [m.geom_size[g, 0] for g in range(m.ngeom) if m.geom_contype[g] == 2 and m.geom_bodyid[g] == p + 1]
-                out[-1] += [(BONES[p], a, b, float(w)) for (a, b, _), w in zip(self.thick[p], wide)]
-        return out
+        for k in self.thick:
+            wide = [m.geom_size[g, 0] for g in range(m.ngeom) if m.geom_contype[g] == FIRM and m.geom_bodyid[g] == k + 1]
+            out += [(k, BONES[k], a, b, float(w)) for (a, b, _), w in zip(self.thick[k], wide)]
+        return out + self.belly
+
+    def core(self, k):
+        """a round piece as thick as the trunk is from front to back where it is thinnest: part, bone, both ends in its axes, how thick"""
+        rig, b = self.rig, BONES[k]
+        p, to = rig.v[self.part_of[rig.main] < 3] - rig.rest[b], rig.rest[BONES[k + 1]] - rig.rest[b]
+        t, slices = p @ to / (to @ to), []
+        for at in np.linspace(0, 1, 6):
+            z = p[(np.abs(t - at) < 0.15) & (np.abs(p[:, 0]) < 0.05), 2]
+            if len(z) > 3:
+                slices.append((0.5 * np.ptp(z), z.min() + 0.5 * np.ptp(z)))
+        thick, z = min(slices) if slices else (0.08, 0.0)
+        return k, b, np.array([0.0, 0.0, z]), to + [0.0, 0.0, z], float(thick)
 
     def contacts(self):
         """parts of the body that lie in each other: how deep in metres, and which two, by their numbers in PARTS"""
         d, m = self.data, self.model
         return [
-            (-c.dist, *sorted(int(m.geom_bodyid[g]) - 1 for g in (c.geom1, c.geom2))) for c in d.contact[: d.ncon] if m.geom_contype[c.geom1] == 2
+            (-c.dist, *sorted(int(m.geom_bodyid[g]) - 1 for g in (c.geom1, c.geom2)))
+            for c in d.contact[: d.ncon]
+            if min(m.geom_contype[[c.geom1, c.geom2]]) >= FIRM
         ]
 
     def touching(self, folded=True):

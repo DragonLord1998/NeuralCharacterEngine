@@ -391,7 +391,7 @@ class Engine:
         if not L.over:
             return R, h
         if L.floor:
-            self.up = Up(self.rig, self.body.legs(), R, h, self.things)
+            self.up = Up(self.rig, self.body.rounds(), R, h, self.things)
             L.stop()
         else:  # firm again: the feet are put side by side by the rules of walking
             self.spot = L.spot()
