@@ -63,6 +63,25 @@ def test_names_of_other_rigs():
         "Right elbow",
         "Right wrist",
     )
+    # makers who use a word in another sense: which bone it is, its place in the skeleton says
+    want = ("thigh", "shin", "foot", "toes", "upper_arm", "forearm", "hand")
+    for leg, arm in (
+        (["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase"], ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"]),  # NVIDIA SOMA
+        (["left_hip", "left_knee", "left_ankle", "left_foot"], ["left_collar", "left_shoulder", "left_elbow", "left_wrist"]),  # SMPL-X
+        (["Leg1.Left", "Leg2.Left", "Foot.Left", "Toe.Left"], ["Collar.Left", "Arm1.Left", "Arm2.Left", "Hand.Left"]),
+        (["LeftUpLeg", "LeftLegTwist", "LeftLeg", "LeftFoot", "LeftToeBase"], ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"]),
+    ):
+        names, parent = ["Hips", "Spine", "Chest", "Neck", "Head"], [-1, 0, 1, 2, 3]
+        for old, new in (("", ""), ("Left", "Right")):
+            for chain, on in ((leg, 0), (arm, 2)):
+                for k, n in enumerate(chain):
+                    parent.append(on if k == 0 else len(names) - 1)
+                    names.append(n.replace(old, new).replace(old.lower(), new.lower()))
+        r = roles.find(names, parent)
+        assert [names[r[f"{k}_l"]] for k in want] == [n for n in leg if "Twist" not in n] + arm[1:], r
+        assert names[r["collar_l"]] == arm[0] and all(
+            names[r[f"{k}_r"]] == names[r[f"{k}_l"]].replace("Left", "Right").replace("left", "right") for k in want
+        )
 
 
 def test_turned_and_in_centimetres(who="alex"):

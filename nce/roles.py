@@ -1,7 +1,8 @@
 """Which bone is which? Every rig names its bones differently; here they get the same roles.
 
 First the file itself may say it (our own note in it, or the humanoid note of VRM files). Otherwise the names decide, as they are
-used by Mixamo, Unreal, Blender's Rigify and most others, and the skeleton is checked: a forearm must hang on an upper arm."""
+used by Mixamo, Unreal, Blender's Rigify and most others. Where they leave something open, the place in the skeleton does: of two bones
+between hips and foot the upper one is the thigh, whatever it is called. In the end it is checked: a forearm must hang on an upper arm."""
 
 import re
 
@@ -50,8 +51,6 @@ def find(names, parents, note=None, vrm=None):
     if vrm:
         return check(from_vrm(vrm), names, parents)
     roles, plains = {}, [plain(n) for n in names]
-    if any(n == "knee" for n, _ in plains) and not any(re.search("thigh|up_?leg|upper_?leg", n) for n, _ in plains):
-        plains = [("thigh" if n == "leg" else n, s) for n, s in plains]  # 'left leg, left knee': here the leg is the upper one
     depth = [0] * len(names)
     for i, p in enumerate(parents):
         depth[i] = depth[p] + 1 if p >= 0 else 0
@@ -71,9 +70,10 @@ def find(names, parents, note=None, vrm=None):
                     roles.setdefault(f"{r}_{side}", i)
                     break
     up = lambda i: [] if i < 0 else [i, *up(parents[i])]
-    legs = [roles[k] for k in ("thigh_l", "thigh_r") if k in roles]
-    if len(legs) == 2:
-        roles["hips"] = next((i for i in up(legs[0])[1:] if i in up(legs[1])), -1)
+    if "foot_l" in roles and "foot_r" in roles:
+        roles["hips"] = next((i for i in up(roles["foot_l"])[1:] if i in up(roles["foot_r"])), -1)
+    for side in "lr":
+        by_place(roles, side, up, [n for n, _ in plains])
     heads = [i for i in range(len(names)) if plains[i][0] == "head"]
     if heads and "hips" in roles:
         roles["head"] = min(heads, key=lambda i: depth[i])
@@ -88,6 +88,36 @@ def find(names, parents, note=None, vrm=None):
             if way[0] != arms[-1]:
                 roles["spine"] = way[0]
     return check(roles, names, parents)
+
+
+def by_place(roles, side, up, plains):
+    """what the names of a leg and an arm did not settle, from the order in which the bones hang on each other"""
+    thigh, shin, foot, toes, collar, arm, fore, hand = (
+        f"{r}_{side}" for r in ("thigh", "shin", "foot", "toes", "collar", "upper_arm", "forearm", "hand")
+    )
+    real = lambda i: not SKIP.search(plains[i])
+    above = lambda role: up(roles.get(role, -1))[1:]
+    if roles.get("hips", -1) in above(foot) and not (thigh in roles and shin in roles and roles[thigh] in above(shin)):
+        way = [i for i in above(foot)[: above(foot).index(roles["hips"])][::-1] if real(i)]  # from the hips down
+        words = "|".join(w for r, w in WORDS if r in ("thigh", "shin"))
+        named = [i for i in way if re.search(words, re.sub(r"_?\d+$", "", plains[i]))]
+        if len(named) > 1:  # 'leg, shin' or 'leg, knee'
+            roles[thigh], roles[shin] = named[:2]
+        elif len(way) > 1:  # 'hip, knee', or names that say nothing
+            low = way.index(named[0]) if named and named[0] != way[0] else len(way) - 1
+            roles[thigh], roles[shin] = way[low - 1], way[low]
+    if foot in roles and toes not in roles:  # 'ankle, foot': here the foot is what the toes are elsewhere
+        below = [i for i, n in enumerate(plains) if re.search("foot", n) and real(i) and roles[foot] in up(i)[1:]]
+        if below:
+            roles[toes] = below[0]
+    if fore in roles and arm not in roles:  # 'shoulder, elbow'
+        roles[arm] = next(filter(real, above(fore)), -1)
+        if roles.get(collar) == roles[arm]:
+            del roles[collar]
+    if arm in roles and fore not in roles and roles[arm] in above(hand):
+        between = [i for i in above(hand)[: above(hand).index(roles[arm])] if real(i)]
+        if between:
+            roles[fore] = between[0]
 
 
 def from_vrm(ext):
