@@ -211,7 +211,8 @@ class Engine:
         """stands there at once"""
         self.living.stop()
         self.walker.stop()
-        self.up, self.now, self.mix, self.pushes = None, None, 1.0, []
+        self.put_away()
+        self.up, self.pushes, self.waiting, self.settling = None, [], None, False
         self.spot = (x / self.rig.size, z / self.rig.size, facing)
         self.last = self.before = placed(self.rig, self.rig.stand, self.rig.base, self.spot)
         self.worker.forget()
