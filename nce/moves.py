@@ -10,7 +10,7 @@ import numpy as np
 
 from .limbs import Moment, Way
 from .motion import Motion
-from .rig import ARMS, SIDE, Rig
+from .rig import ARMS, MAIN, SIDE, Rig
 from .turns import UP, ease, level, quats, rot, unit
 
 FPS = 30
@@ -113,7 +113,7 @@ def make(rig, name):
     long = way.long * rig.beat
     n = max(2, round(long * FPS)) + (not loop)
     turns, hips = [], []
-    bones = [j for j in range(len(rig.names)) if rig.real[j] >= 0]
+    bones = [j for j in range(len(MAIN)) if rig.real[j] >= 0]  # fingers go along with the hand
     feet = [np.stack([m.places[1 + s] for m in moments]) for s in (0, 1)]
     for k in range(n):
         t = way.long * k / (n if loop else n - 1)
