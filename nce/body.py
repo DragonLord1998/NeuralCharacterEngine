@@ -17,7 +17,7 @@ BRIM = 0.35  # but can hold it up to this share of that
 BOXES = 14  # so many walls and pieces of furniture around can be bumped into
 CELL = 0.015  # the shape is weighed in columns of this width
 TIRED = 14.0  # radians a second: a joint that turns faster gets weaker, and at twice that nothing pulls it on any more
-STEP, EVERY = 1 / 480, 2  # seconds of one step of the physics; the joints get new orders after so many steps
+STEP, EVERY = 1 / 480, 3  # seconds of one step of the physics; the joints get new orders after so many steps
 # part, the one its joint hangs on, the strongest pull of the joint in Nm, how firmly it keeps its pose (1/s2), points of the skin that feel
 # the floor, and how many degrees the joint can turn away from the common pose
 PARTS = (

@@ -203,6 +203,33 @@ def test_walks_and_is_led():
     assert off < 0.08 and "arrived" in names
 
 
+def test_boxes_in_the_way():
+    """grazed, it goes past; straight ahead, it stops in front and says so; with the corners given, it goes round"""
+    e, c = fresh(), character("alex")
+    ways = (
+        ("at the edge", [0.5, 0.4, 1.2, 0.6, 0.8, 0.5, 0.0], [[0.0, 2.4]], 0.05),
+        ("straight ahead", [0.0, 0.4, 1.2, 0.8, 0.8, 0.5, 0.0], [[0.0, 2.4]], None),
+        ("with corners", [0.0, 0.4, 1.2, 0.8, 0.8, 0.5, 0.0], [[0.75, 0.6], [0.75, 1.8], [0.0, 2.4]], 0.05),
+    )
+    for name, box, way, most in ways:
+        e.place(0, 0)
+        e.boxes([box])
+        e.walk(way)
+        deep, short = 0.0, None
+        for k in range(450):
+            e.step(DT)
+            if k % 3 == 0:
+                x = np.abs(c.skin(e.turns, e.places) - box[:3]) - np.array(box[3:6]) / 2
+                deep = max(deep, float((-x.max(1)).max()))
+            short = next((more["short"] for n, more in e.events if n == "arrived"), None)
+            if short is not None:
+                break
+        print(f"      box {name}: ended {short:.2f} m short of the place, at most {100 * deep:.1f} cm in the box")
+        # what goes in is a hanging hand: 24 cm are kept between the box and the middle of the body
+        assert deep < 0.10 and (short < most if most else 1.4 < short < 2.0), name
+    e.boxes([])
+
+
 def test_gaze_effort_and_breath():
     e, c = fresh(), character("alex")
     go(e, 1)

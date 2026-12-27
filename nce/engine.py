@@ -111,6 +111,7 @@ class Engine:
         self.tick, self.time = 1 / 60, 0.0
         self.state, self.events, self.told = "standing", [], []
         self.settling = False  # after a push: the feet are being put side by side
+        self.aim = None  # where a walk is to end
         self.show(1 / 60)
 
     # ---- what one can ask for ----
@@ -170,13 +171,14 @@ class Engine:
         w = self.walker
         if not w.held or w.held[0] != side:
             w.take(side, (0.0, 0.0, 0.0), *self.whole())
-            self.settling = False
+            self.aim, self.settling = None, False
             self.put_away()
             self.tell("led", hand="lr"[side])
         w.lead(np.asarray(to, float) / self.rig.size)
 
     def walk(self, to, facing=None):
-        """to a place on the floor (x, z), or along several; facing: where it looks when it is there: an angle, 0 is +z"""
+        """to a place on the floor (x, z), or along several; facing: where it looks when it is there: an angle, 0 is +z.
+        A box in the way stops it, it looks for no way round: the event "arrived" tells how many metres it is short of the place"""
         points = np.atleast_2d(np.asarray(to, float)) / self.rig.size
         if self.busy or self.now and self.now.way_out and self.mix >= 1:
             self.waiting = points, facing
@@ -184,7 +186,7 @@ class Engine:
                 self.now.leaving = True
             return
         self.walker.go(points, facing, *self.whole())
-        self.settling = False
+        self.aim, self.settling = points[-1], False
         self.put_away()
 
     def look(self, at=None):
@@ -333,8 +335,12 @@ class Engine:
             if not self.walker.on:
                 self.spot = self.walker.spot
                 self.state = "standing"
-                self.tell("standing" if self.settling else "arrived")
-                self.settling = False
+                if self.settling:
+                    self.tell("standing")
+                else:
+                    short = 0.0 if self.aim is None else float(np.hypot(*(self.aim - self.spot[:2]))) * self.rig.size
+                    self.tell("arrived", short=round(short, 3))
+                self.aim, self.settling = None, False
                 self.resume()
         else:
             R, h = self.move(dt, t)
@@ -400,6 +406,7 @@ class Engine:
         if self.waiting:
             (points, facing), self.waiting = self.waiting, None
             self.walker.go(points, facing, *self.whole())
+            self.aim = points[-1]
             self.put_away()
             return
         self.old, self.now, self.mix = None, None, 1.0
