@@ -160,6 +160,7 @@ class Living:
         self.near, self.alone = None, 0.0
         self.tall = float(d.subtree_com[1][1])
         d.qvel[:] = np.clip(d.qvel, -12, 12)
+        self.B.loosen()
         up = np.maximum(self.rig.up, 0)
         self.own0 = np.einsum("kba,kbc->kac", R[up], R)
         self.way, self.own = vectors(self.usual @ self.own0.transpose(0, 2, 1)), None

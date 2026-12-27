@@ -51,6 +51,7 @@ for _s in "lr":
     THICK |= {f"upper_arm_{_s}": ((0.25, 1.0),), f"forearm_{_s}": ((0.0, 1.0),), f"hand_{_s}": ((0.0, 0.8),)}
     THICK |= {f"thigh_{_s}": ((0.22, 0.6), (0.6, 1.0)), f"shin_{_s}": ((0.0, 0.5), (0.5, 1.0)), f"foot_{_s}": ((0.0, 1.0),)}
 CLOTHES = 0.006  # metres: so much thicker, for what is worn
+CORD, BACKWARDS = 0.05, 0.05  # metres from knee or elbow where its cords are fixed; radians it can be bent the wrong way
 BETWEEN = 0.025  # metres between the legs of somebody who stands: the weight can shift without one pushing the other
 
 
@@ -159,6 +160,7 @@ class Body:
             self.touch[k] = q - (q - c) * np.minimum(0.4, 0.012 / np.maximum(np.linalg.norm(q - c, axis=1), 1e-6))[:, None]
         self.thick = {PART[n]: self.tubes(PART[n], skin == PART[n], pieces) for n, pieces in THICK.items()}
         self.model = mujoco.MjModel.from_xml_string(self.words())
+        self.cord = self.model.tendon_range[:, 1].copy()
         self.data = mujoco.MjData(self.model)
         self.most = np.array([p[2] for p in PARTS[1:]], float)
         self.set(rig.stand, rig.base)
@@ -214,6 +216,7 @@ class Body:
         """the model as MuJoCo reads it. The axes of every part are those of the common pose"""
         num = lambda v: " ".join(f"{x:.6g}" for x in np.ravel(v))
         r = self.rig.rest[BONES]
+        cords = self.cords(r)
 
         def body(k):
             a, (m, c, I) = ON[k], self.parts[k]
@@ -225,9 +228,11 @@ class Body:
                 for p in self.soles[FEET.index(k)]:
                     t += f'<geom type="sphere" size="0.008" pos="{num(p + [0, 0.008, 0])}" contype="0" conaffinity="1" friction="0.9 0.01 0.001"/>'
             for p in self.touch[k]:
-                t += f'<geom type="sphere" size="0.01" pos="{num(p)}" contype="0" conaffinity="1" friction="0.7 0.01 0.001"/>'
+                t += f'<geom type="sphere" size="0.01" pos="{num(p)}" contype="0" conaffinity="1" friction="0.7 0.01 0.001" priority="1" solref="0.01 1"/>'
             for a, e, wide in self.thick.get(k, ()):
                 t += f'<geom type="capsule" size="{wide:.4g}" fromto="{num(a)} {num(e)}" contype="2" conaffinity="2" condim="1" solref="0.012 1"/>'
+            for name, (_, *ends) in cords.items():
+                t += "".join(f'<site name="{name}_{q}" pos="{num(p)}" size="0.004"/>' for q, (i, p) in enumerate(ends) if i == k)
             return t + "".join(body(i) for i in range(len(PARTS)) if ON[i] == k) + "</body>"
 
         box = '<geom type="box" size=".1 .1 .1" contype="1" conaffinity="0" friction="0.6 0.01 0.001"/>'
@@ -236,8 +241,35 @@ class Body:
             '<worldbody><geom name="floor" type="plane" size="99 99 .1" zaxis="0 1 0" contype="1" conaffinity="0" friction="0.9 0.01 0.001"/>'
             + body(0)
             + "".join(f'<body name="box{i}" mocap="true" pos="0 -9 0">{box}</body>' for i in range(BOXES))
-            + "</worldbody></mujoco>"
+            + "</worldbody><tendon>"
+            + "".join(
+                f'<spatial name="{name}" limited="true" range="0 {most:.5g}" solreflimit="0.01 1"><site site="{name}_0"/><site site="{name}_1"/></spatial>'
+                for name, (most, *_) in cords.items()
+            )
+            + "</tendon></mujoco>"
         )
+
+    def cords(self, r):
+        """What keeps knees and elbows from bending the wrong way: cords that do not stretch, as in a real knee. One lies behind the joint
+        and gets tight when it is bent backwards; two at its sides get tight when it is bent sideways, or when a knee is twisted.
+        -> {name: (how long at most, (part, place on it), (part, place on it))}"""
+        out = {}
+        for s, side in enumerate("lr"):
+            for what, a, b in (("knee", THIGHS[s], KNEES[s]), ("elbow", ARMED[s][0], ARMED[s][1])):
+                along, hinge, inside = self.rig.axes[int(BONES[a])].T * CORD
+                joint = r[b] - r[a]
+                tight = CORD * np.hypot(np.cos(BACKWARDS) + 1, np.sin(BACKWARDS) + 1)
+                out[f"{what}_{side}"] = tight, (a, joint - along + inside), (b, along)
+                for k, h in enumerate((hinge, -hinge)):
+                    if what == "knee":
+                        out[f"{what}_{side}{k}"] = CORD * 1.10, (a, joint + h), (b, h + along)
+                    else:  # a forearm may turn about itself
+                        out[f"{what}_{side}{k}"] = CORD * np.sqrt(2.3), (a, joint + h), (b, along)
+        return out
+
+    def loosen(self):
+        """after `set`: a joint that is already bent further than its cords allow is not torn back at once"""
+        self.model.tendon_range[:, 1] = np.maximum(self.cord, self.data.ten_length + 0.0005)
 
     def part_legs(self):
         """strong thighs touch when somebody just stands. Flesh gives way there, so the legs are only as thick as leaves room to shift the weight"""
@@ -281,11 +313,15 @@ class Body:
             d.qvel[3 + 3 * i : 6 + 3 * i] = R[i].T @ (w[i] - w[ON[i]])
         mujoco.mj_forward(self.model, d)
 
-    def touching(self):
-        """how deep the limbs lie in each other or in the trunk, metres"""
-        d = self.data
-        deep = [-d.contact[i].dist for i in range(d.ncon) if self.model.geom_contype[d.contact[i].geom1] == 2]
-        return max(deep, default=0.0)
+    def touching(self, folded=True):
+        """how deep the limbs lie in each other or in the trunk, metres. folded: also the thighs against the trunk, as in a deep squat"""
+        d, m, deep = self.data, self.model, 0.0
+        for c in d.contact[: d.ncon]:
+            if m.geom_contype[c.geom1] == 2:
+                parts = {int(m.geom_bodyid[g]) - 1 for g in (c.geom1, c.geom2)}
+                if folded or not (parts & set(THIGHS) and parts - set(THIGHS) <= {0, 1, 2}):
+                    deep = max(deep, -c.dist)
+        return deep
 
 
 def mat2quat(M):
