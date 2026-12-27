@@ -264,7 +264,7 @@ class Walk:
             k = max((k for k in (0, 1) if F[k]["swing"] is None), key=lambda k: -length(F[k]["at"] - self.p - Y @ self.home[k]), default=None)
             if self.goal is not None:
                 way, going = self.under_way(dt)
-                if self.things and going:
+                if len(self.things) and going:
                     way = self.allowed(self.p + way) - self.p
             elif self.stay is None and self.pace < 0.3 and self.free > 0.05 and k is not None:
                 a = F[k]["yaw"]

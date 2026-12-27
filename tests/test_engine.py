@@ -1,0 +1,251 @@
+"""The physical life, in numbers. Every test says what it measured:
+
+python tests/test_engine.py          all of them, a minute or two
+python tests/test_engine.py push     only those with this word in their name"""
+
+import sys
+import time
+
+import numpy as np
+from others import ALL, character
+
+import nce
+from nce import Engine, moves
+from nce.rig import LEGS
+
+DT = 1 / 60
+
+
+def go(e, seconds, until=(), every=6):
+    """lets time pass. -> what was seen: names of the events, lowest point of the skin, how deep limbs were in each other"""
+    c, names, low, deep = e.character, [], 9.0, 0.0
+    for k in range(int(seconds / DT)):
+        R, P = e.step(DT)
+        names += [n for n, _ in e.events]
+        if k % every == 0:
+            low = min(low, float(c.skin(R, P)[:, 1].min()))
+            if not e.living.on:
+                e.body.set(*e.last)
+            deep = max(deep, e.body.touching() * e.rig.size)
+        if any(n in until for n, _ in e.events):
+            break
+    return names, low, deep
+
+
+def shove(e, newtons, angle):
+    """at the chest, for 0.15 s; newtons for somebody of 60 kg, others get more or less by their weight"""
+    f = newtons * e.body.force
+    e.push("chest", force=[f * np.sin(angle), 0.0, f * np.cos(angle)])
+
+
+def test_weight():
+    for name in ALL:
+        e = Engine(character(name))
+        bmi = e.weight / e.character.height**2
+        assert e.closed and 16 < bmi < 36, (name, e.weight)
+        print(f"      {name}: {e.character.height:.2f} m, {e.weight:.1f} kg, {len(e.character.names)} bones, skin closed")
+
+
+def test_weight_of_an_open_skin():
+    """a skin with holes has no volume of its own; the weight is still about right, and the engine says that it is a guess"""
+    c = character("alex")
+    e = Engine(c)
+    middle = c.points[c.faces].mean(1)
+    holes = (middle[:, 1] > c.height - 0.12) | (middle[:, 1] < 0.02)
+    d = nce.Character(c.names, c.parent, c.joints, c.points, c.faces[~holes], c.bones, c.weights)
+    f = Engine(d)
+    print(f"      {e.weight:.1f} kg closed, {f.weight:.1f} kg without the top of the head and the soles")
+    assert e.closed and not f.closed and abs(f.weight / e.weight - 1) < 0.08
+
+
+def test_stands_still():
+    c = character("alex")
+    e, feet, P = Engine(c), [c.roles["foot_l"], c.roles["foot_r"]], []
+    for _ in range(int(20 / DT)):
+        P.append(e.step(DT)[1][[*feet, c.roles["head"]]])
+    P = np.array(P)
+    drift, sway = np.ptp(P[:, :2], axis=0).max(), np.ptp(P[:, 2], axis=0).max()
+    e.hold("hand_l")  # a hand that does not pull: now it stands by its own strength
+    Q = np.array([e.step(DT)[1][[*feet, c.roles["head"]]] for _ in range(int(20 / DT))])
+    slip, lean = np.ptp(Q[:, :2], axis=0).max(), np.linalg.norm(np.ptp(Q[600:, 2], axis=0))
+    print(
+        f"      at ease: feet {1000 * drift:.1f} mm, head {1000 * sway:.0f} mm; by its own strength: feet {1000 * slip:.1f} mm, head {1000 * lean:.0f} mm"
+    )
+    assert drift < 1e-6 and sway < 0.08 and slip < 0.004 and lean < 0.03 and e.state == "balancing"
+
+
+def test_pushes():
+    """8 directions, 3 strengths"""
+    e, held, low, deep = Engine(character("alex")), {}, 9.0, 0.0
+    for newtons in (150, 300, 450):
+        for k in range(8):
+            e.place(0, 0)
+            shove(e, newtons, k * np.pi / 4)
+            names, l, d = go(e, 20, until=("balanced", "falling"))
+            held.setdefault(newtons, []).append("balanced" in names)
+            low, deep = min(low, l), max(deep, d)
+    speeds = {n: n * 0.15 / 60 for n in held}
+    print("      " + "; ".join(f"{n} N ({speeds[n]:.2f} m/s): {sum(v)} of 8 held" for n, v in held.items()))
+    print(f"      lowest point of the skin {100 * low:.1f} cm, limbs in each other {100 * deep:.1f} cm")
+    assert sum(held[150]) == 8 and sum(held[300]) >= 5 and low > -0.04 and deep < 0.03
+
+
+def test_falls_and_gets_up():
+    e = Engine(character("alex"))
+    for k, name in enumerate(("ahead", "to the left", "back", "to the right")):
+        e.place(0, 0)
+        shove(e, 700, k * np.pi / 2)
+        fall, low, deep = go(e, 20, until=("getting up",))
+        up, low2, deep2 = go(e, 12, until=("standing",))
+        print(
+            f"      {name}: up after {e.time:.1f} s; lowest point {100 * low:.1f} cm while falling, {100 * low2:.1f} cm while getting up; "
+            f"limbs in each other {100 * deep:.1f} and {100 * deep2:.1f} cm"
+        )
+        e.time = 0.0
+        assert "falling" in fall and "standing" in up and min(low, low2) > -0.08 and deep < 0.04, (name, fall, up)
+        assert e.places[e.character.roles["head"]][1] > 0.8 * e.character.height
+
+
+def test_other_characters():
+    """held, thrown over, up again: whatever the size, the weight and the bones are"""
+    for name in ALL[1:]:
+        e = Engine(character(name))
+        shove(e, 200, 0.8)
+        held, low, _ = go(e, 15, until=("standing", "falling"), every=20)
+        shove(e, 700, 2.6)
+        fell, low2, _ = go(e, 25, until=("standing",), every=20)
+        print(f"      {name}: a push held in {held.count('step')} steps, thrown over and up again; lowest point {100 * min(low, low2):.1f} cm")
+        assert "balanced" in held and "falling" in fell and "standing" in fell and min(low, low2) > -0.08, (name, held, fell)
+
+
+def test_movements_flow():
+    """from one movement into the next: no jump, feet on the floor, and a foot that stands does not slide"""
+    e, c = Engine(character("alex")), character("alex")
+    last, fast, low, high, slide = None, 0.0, 9.0, -9.0, 0.0
+    toes = [e.rig.own == l[3] for l in LEGS]
+    for name in ("wave", "squat", "step_touch", "stretch", None):
+        e.play(name)
+        for k in range(110):
+            R, P = e.step(DT)
+            if last is not None:
+                fast = max(fast, np.linalg.norm(P - last, axis=1).max() / DT)
+                for t in toes:
+                    if max(P[t, 1].max(), last[t, 1].max()) < P[:, 1].min() + 1e-3:
+                        slide = max(slide, np.linalg.norm((P - last)[t][:, [0, 2]], axis=1).max() / DT)
+            last = P.copy()
+            if k % 5 == 0:
+                y = c.skin(R, P)[:, 1].min()
+                low, high = min(low, y), max(high, y)
+    print(
+        f"      fastest point {fast:.1f} m/s, soles {1000 * low:.1f} to {1000 * high:.1f} mm from the floor, standing feet slide {100 * slide:.1f} cm/s"
+    )
+    assert fast < 5 and low > -0.005 and high < 0.02 and slide < 0.05
+
+
+def test_movements_with_parts_and_with_a_way():
+    """a movement that stays (sitting, say) goes on until it is asked for something else, and then out of it; one that travels ends where it went"""
+    e = Engine(character("alex"))
+    low = moves.make(e.rig, "squat")
+    low.loop, low.parts = False, {"in": [0, 39], "loop": [39, 48], "out": [48, len(low.hips)]}
+    e.play(low)
+    go(e, 6, every=1000)
+    stays = e.places[e.character.roles["hips"]][1] / e.character.tall
+    e.play("wave")
+    names, _, _ = go(e, 4, until=("done",), every=1000)
+    go(e, 0.5, every=1000)
+    assert stays < 0.75 and "done" in names and e.now.motion.name == "wave", (stays, names)
+    walk = moves.make(e.rig, "idle")
+    walk.loop = False
+    walk.hips[:, 2] += np.linspace(0, 1.2 / e.character.tall, len(walk.hips))
+    e.play(walk)
+    names, _, _ = go(e, 10, until=("done",), every=1000)
+    go(e, 1.5, every=1000)
+    x, z, _ = e.place_and_heading
+    print(f"      stayed {100 * (1 - stays):.0f}% lower for as long as it was let; a movement of 1.2 m took it {z:.2f} m ahead")
+    assert "done" in names and abs(x) < 0.1 and abs(z - 1.2) < 0.05 and abs(e.places[e.character.roles["head"]][2] - z) < 0.15
+
+
+def test_walks_and_is_led():
+    e, c = Engine(character("alex")), character("alex")
+    e.boxes([[1.0, 0.4, 0.0, 0.5, 0.8, 0.5, 0.0]])
+    e.walk([[0.0, 1.2], [1.4, 1.2]], 1.0)
+    names, low, _ = go(e, 15, until=("arrived",))
+    x, z, a = e.place_and_heading
+    assert "arrived" in names and np.hypot(x - 1.4, z - 1.2) < 0.03 and abs(a - 1.0) < 0.05 and low > -0.005
+    hand = e.places[c.roles["hand_l"]].copy()
+    for k in range(180):
+        e.lead("l", hand + np.array([0.7, 0.1, 0.5]) * min(1.0, k / 90))
+        e.step(DT)
+    off = np.linalg.norm(e.places[c.roles["hand_l"]] - hand - [0.7, 0.1, 0.5])
+    e.let_go()
+    names, _, _ = go(e, 6, until=("arrived",))
+    print(f"      walked to {x:.2f}, {z:.2f} facing {a:.2f}; led by the hand, which was {100 * off:.1f} cm from where it was drawn to")
+    assert off < 0.08 and "arrived" in names
+
+
+def test_gaze_effort_and_breath():
+    e, c = Engine(character("alex")), character("alex")
+    go(e, 1)
+    head = c.roles["head"]
+    e.look([1.0, c.height, 1.0])
+    go(e, 1.5)
+    ahead = e.turns[head] @ [0, 0, 1]
+    turned = np.degrees(np.arctan2(ahead[0], ahead[2]))
+    calm = dict(e.effort)
+    e.play("squat")
+    knee = 0.0
+    for _ in range(150):
+        e.step(DT)
+        knee = max(knee, e.effort["shin_l"])
+    print(f"      head turned {turned:.0f} of 45 degrees; knee works at {100 * calm['shin_l']:.0f}% standing, {100 * knee:.0f}% in a squat")
+    assert 25 < turned < 46 and calm["shin_l"] < 0.15 and knee > calm["shin_l"] + 0.1 and set(e.effort) <= set(c.roles)
+
+
+def test_rude_treatment():
+    """everything at once, by chance: nothing breaks, and in the end it stands again"""
+    dice = np.random.default_rng(5)
+    e, c, low = Engine(character("alex")), character("alex"), 9.0
+    e.boxes([[1.3, 0.4, 0.0, 0.8, 0.8, 1.2, 0.3]])
+    for k in range(int(20 / DT)):
+        if k % 45 == 0:
+            what, role = dice.integers(7), str(dice.choice(["chest", "head", "hand_l", "forearm_r", "hips", "shin_l"]))
+            at = e.places[c.roles[role]] + dice.uniform(-0.6, 0.6, 3)
+            [
+                lambda: e.push(role, force=dice.uniform(-400, 400, 3)),
+                lambda: e.hold(role),
+                lambda: e.pull(at),
+                e.let_go,
+                lambda: e.walk(dice.uniform(-1.5, 1.5, 2)),
+                lambda: e.lead("r", e.places[c.roles["hand_r"]] + dice.uniform(-0.4, 0.4, 3)),
+                lambda: e.play(str(dice.choice(list(moves.ALL)))),
+            ][what]()
+        R, P = e.step(DT)
+        assert np.isfinite(P).all() and np.abs(R @ R.transpose(0, 2, 1) - np.eye(3)).max() < 1e-6
+        low = min(low, P[:, 1].min())
+    e.let_go()
+    e.play(None)
+    go(e, 20, until=("standing", "arrived"), every=1000)
+    go(e, 0.5, every=1000)
+    print(f"      lowest joint {100 * low:.1f} cm; in the end: {e.state}")
+    assert e.state == "standing" and low > -0.08
+
+
+def test_speed():
+    e, times = Engine(character("alex")), {}
+    for name, start in (("standing", lambda: 0), ("squat", lambda: e.play("squat")), ("pushed", lambda: shove(e, 250, 0.0))):
+        start()
+        e.step(DT)
+        t = time.perf_counter()
+        for _ in range(90):
+            e.step(DT)
+        times[name] = (time.perf_counter() - t) / 90 * 1000
+    print("      milliseconds for a step of 1/60 s: " + ", ".join(f"{k} {v:.1f}" for k, v in times.items()))
+    assert max(times.values()) < 60
+
+
+if __name__ == "__main__":
+    for name, run in list(globals().items()):
+        if name.startswith("test_") and all(w in name for w in sys.argv[1:]):
+            t = time.time()
+            run()
+            print(f"ok    {name} ({time.time() - t:.1f} s)", flush=True)

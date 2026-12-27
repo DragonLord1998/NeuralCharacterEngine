@@ -20,10 +20,11 @@ from .motion import Motion
 from .rig import HIPS, LEGS, Rig, placed
 from .rise import Up
 from .soul import Soul
-from .turns import length, level, unit
+from .turns import heading, length, level, unit, wrap
 from .walk import Walk
 
 FADE = 0.8  # seconds from one movement into the next
+AWAY, ROUND = 0.25, 0.6  # metres, radians: a movement that ends further from its beginning than this has taken the character somewhere else
 STANDING = {"idle": None, "stand": None, None: None}
 
 
@@ -31,7 +32,8 @@ class Playing:
     """a movement as this character does it: its feet neither above nor in the floor, whatever the length of its legs"""
 
     def __init__(self, rig, motion):
-        self.rig, self.motion, self.t = rig, motion, 0.0
+        self.rig, self.motion, self.t, self.leaving = rig, motion, 0.0, False
+        self.stay = motion.parts.get("loop")  # pictures between which it goes round until it is asked for something else
         feet = np.flatnonzero(np.isin(rig.main, [j for l in LEGS for j in rig.kids(l[2])]))
         some = np.r_[feet[:: max(1, len(feet) // 300)], np.arange(0, len(rig.v), max(1, len(rig.v) // 500))]
         n = len(motion.hips)
@@ -46,6 +48,25 @@ class Playing:
             for k in (-2, -1, 0, 1, 2)
         ]
         self.lift = np.sum([a * w for a, w in zip(near, (0.1, 0.2, 0.4, 0.2, 0.1))], 0) - np.percentile(low, 20)
+
+    def begin(self):
+        self.t, self.leaving = 0.0, False
+
+    def run(self, dt):
+        self.t += dt
+        if self.stay and not self.leaving:
+            a, b = (k / self.motion.fps for k in self.stay)
+            if self.t >= b > a:
+                self.t = a + (self.t - b) % (b - a)
+
+    @property
+    def way_out(self):
+        """sitting, lying, holding something: it has to get out of that first"""
+        return bool(self.stay) and "out" in self.motion.parts and not self.leaving
+
+    def left(self):
+        """seconds until it ends"""
+        return np.inf if self.motion.loop or self.stay and not self.leaving else self.motion.seconds - self.t
 
     def raw(self, t):
         R, h = self.motion.on(self.rig.c, t)
@@ -85,20 +106,23 @@ class Engine:
         self.up = None  # the way from the floor, while it gets up
         self.spot = (0.0, 0.0, 0.0)  # where it stands: x, z, angle
         self.now, self.then, self.old, self.fade, self.mix, self.long = None, None, None, None, 1.0, FADE
-        self.made, self.things, self.pushes, self.stood, self.waiting = {}, np.zeros((0, 7)), [], 0.0, None
+        self.made, self.things, self.pushes, self.waiting = {}, np.zeros((0, 7)), [], None
         self.last = self.before = placed(rig, rig.stand, rig.base, self.spot)
         self.tick, self.time = 1 / 60, 0.0
         self.state, self.events, self.told = "standing", [], []
-        self.pull_from = None
+        self.settling = False  # after a push: the feet are being put side by side
         self.show(1 / 60)
 
     # ---- what one can ask for ----
     def play(self, motion, fade=None, then=None):
         """a movement: a Motion, a .motion.json file, one of nce.moves.ALL, or None: just stand. fade: seconds until it is fully there.
+        A movement with the parts in, loop and out stays in its loop until the next one is asked for, and goes through its way out first.
         Lying on the floor or off balance, it begins when the character stands again"""
         motion = self.motion(motion)
-        if self.busy:
+        if self.busy or self.now and self.now.way_out and self.mix >= 1:
             self.then = motion
+            if self.now:
+                self.now.leaving = True
             return
         if self.walker.on:
             self.spot = self.walker.spot
@@ -146,6 +170,7 @@ class Engine:
         w = self.walker
         if not w.held or w.held[0] != side:
             w.take(side, (0.0, 0.0, 0.0), *self.whole())
+            self.settling = False
             self.put_away()
             self.tell("led", hand="lr"[side])
         w.lead(np.asarray(to, float) / self.rig.size)
@@ -153,10 +178,13 @@ class Engine:
     def walk(self, to, facing=None):
         """to a place on the floor (x, z), or along several; facing: where it looks when it is there: an angle, 0 is +z"""
         points = np.atleast_2d(np.asarray(to, float)) / self.rig.size
-        if self.busy:
+        if self.busy or self.now and self.now.way_out and self.mix >= 1:
             self.waiting = points, facing
+            if self.now:
+                self.now.leaving = True
             return
         self.walker.go(points, facing, *self.whole())
+        self.settling = False
         self.put_away()
 
     def look(self, at=None):
@@ -202,7 +230,7 @@ class Engine:
     @property
     def place_and_heading(self):
         """where it stands: x, z in metres, and the angle"""
-        x, z, a = self.spot if not self.walker.on else self.walker.spot
+        x, z, a = self.where()
         return x * self.rig.size, z * self.rig.size, a
 
     # ---- inside ----
@@ -248,25 +276,38 @@ class Engine:
     def unsettle(self):
         """from now on its own strength moves it"""
         if not self.living.on:
-            self.then = self.now
+            self.then = self.now or self.then
+            if self.walker.on and not self.walker.held and not self.settling:
+                self.tell("interrupted")  # it does not go on by itself: what it wanted there may have changed
+            self.settling = False
             self.living.begin(*self.whole())
             self.living.steps = 0
             self.walker.stop()
             self.now, self.old, self.mix, self.up = None, None, 1.0, None
 
-    def change(self, motion, fade=None):
-        """from whatever it does now into a movement, or into standing"""
-        self.old = (self.now, None) if self.mix >= 1 and self.now is not motion else (None, self.last)
+    def change(self, motion, fade=None, spot=None):
+        """from whatever it does now into a movement, or into standing. spot: where that begins"""
+        self.old = (self.now, None, self.spot) if self.mix >= 1 and self.now is not motion else (None, self.last, self.spot)
+        self.spot = spot or self.where()
         self.now, self.mix, self.long, self.fade = motion, 0.0, max(1e-3, (FADE if fade is None else fade) / self.rig.beat), Fade(self.rig)
         if motion:
-            motion.t = 0.0
+            motion.begin()
 
     def tell(self, name, **more):
         self.told.append((name, more))
 
-    def pose(self, playing):
-        """the pose of a movement, or of standing, at the spot where the character is"""
-        return placed(self.rig, *(playing.at(playing.t) if playing else (self.rig.stand, self.rig.base)), self.spot)
+    def where(self, pose=None):
+        """the spot where it stands, or to which a movement has taken it"""
+        if self.walker.on:
+            return self.walker.spot
+        R, h = pose or self.last
+        x, z, a = self.spot
+        b = heading(R[HIPS])
+        return (float(h[0]), float(h[2]), b) if np.hypot(h[0] - x, h[2] - z) > AWAY or abs(wrap(b - a)) > ROUND else self.spot
+
+    def pose(self, playing, spot):
+        """the pose of a movement, or of standing, at a spot"""
+        return placed(self.rig, *(playing.at(playing.t) if playing else (self.rig.stand, self.rig.base)), spot)
 
     # ---- one moment further ----
     def step(self, dt):
@@ -284,11 +325,12 @@ class Engine:
                 self.resume()
         elif self.walker.on:
             R, h = self.walker.run(t)
-            self.state = "led" if self.walker.held else "walking"
+            self.state = "led" if self.walker.held else "balancing" if self.settling else "walking"
             if not self.walker.on:
                 self.spot = self.walker.spot
                 self.state = "standing"
-                self.tell("arrived")
+                self.tell("standing" if self.settling else "arrived")
+                self.settling = False
                 self.resume()
         else:
             R, h = self.move(dt, t)
@@ -299,15 +341,23 @@ class Engine:
     def move(self, dt, t):
         """standing, a movement, or on the way from one to the other"""
         for p in {id(p): p for p in (self.now, self.old[0] if self.old else None) if p}.values():
-            p.t += dt
+            p.run(dt)
         self.state = "playing" if self.now else "standing"
-        if self.now and not self.now.motion.loop and self.now.t >= self.now.motion.seconds - self.long * self.rig.beat and self.mix >= 1:
+        if self.now and self.now.left() <= self.long * self.rig.beat and self.mix >= 1:
             self.tell("done", motion=self.now.motion.name)
-            self.change(None)
-        A = self.pose(self.now)
+            if self.waiting:
+                self.resume()
+                return self.walker.run(t)
+            then, self.then = self.then, None
+            self.now.t, now = self.now.motion.seconds, self.now.t
+            end = self.where(self.pose(self.now, self.spot))
+            self.now.t = now
+            self.change(then, spot=end)
+        A = self.pose(self.now, self.spot)
         if self.mix < 1:
             self.mix = min(1.0, self.mix + t / self.long)
-            old = self.pose(self.old[0]) if self.old[0] else self.old[1] or self.pose(None)
+            now, frozen, spot = self.old
+            old = frozen or self.pose(now, spot)
             A = self.fade.mix(old, A, self.mix)
             if self.mix >= 1:
                 self.old = self.fade = None
@@ -338,7 +388,7 @@ class Engine:
             self.spot = L.spot()
             L.stop()
             self.walker.begin((R, h), self.last, t)
-            self.state = "stepping"
+            self.settling = True
             self.tell("balanced")
         return R, h
 
@@ -347,6 +397,7 @@ class Engine:
         if self.waiting:
             (points, facing), self.waiting = self.waiting, None
             self.walker.go(points, facing, *self.whole())
+            self.put_away()
             return
         self.old, self.now, self.mix = None, None, 1.0
         then, self.then = self.then, None
