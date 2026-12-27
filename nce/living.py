@@ -539,5 +539,3 @@ class Living:
         P = 0.5 * (self.d.xpos[FEET[0] + 1] + self.d.xpos[FEET[1] + 1])
         p = P - yaw(self.psi) @ level(self.ankle.mean(0))
         return float(p[0]), float(p[2]), self.psi
-
-

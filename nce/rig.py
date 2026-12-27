@@ -24,6 +24,7 @@ SIDE = (1.0, -1.0)
 APART = 0.24  # metres between the ankles of somebody who stands relaxed
 CLEAR = 0.030  # metres between a hanging arm and the body
 ELBOW = 0.24  # radians a relaxed elbow is bent
+KNEE = 0.07  # radians that a thigh is tilted ahead when somebody stands at ease
 DOWN = 0.035  # metres above the floor: so much of a foot belongs to its sole
 
 
@@ -45,6 +46,7 @@ class Rig:
         self.real = np.array([r.get(k, -1) for k in self.names])  # the number of the bone in the character, -1: it has none
         up = lambda k: MAIN[k] if k in MAIN else "head" if k.startswith("eye") else self.before(k)
         self.up = np.array([self.at[up(k)] if up(k) else -1 for k in self.names])
+        self.below = {}  # what hangs on each bone, filled in when it is asked for
         back = {int(j): i for i, j in enumerate(self.real) if j >= 0}
         self.own = np.zeros(len(c.parent), int)  # bones above the hips go along with them
         for j, p in enumerate(c.parent):
@@ -100,7 +102,9 @@ class Rig:
 
     def kids(self, j):
         """this bone and all that hang on it"""
-        return [j] + [c for i in range(1, len(self.up)) if self.up[i] == j for c in self.kids(i)]
+        if j not in self.below:
+            self.below[j] = [j] + [c for i in range(1, len(self.up)) if self.up[i] == j for c in self.kids(i)]
+        return self.below[j]
 
     # ---- from turns to places ----
     def joints(self, R, hips):
@@ -125,7 +129,7 @@ class Rig:
 
     # ---- how the character stands ----
     def standing(self):
-        """arms hanging beside the body, but not in it; legs straight, the soles flat on the floor"""
+        """arms hanging beside the body, but not in it; knees almost straight, the soles flat on the floor"""
         n = len(self.names)
         R = np.tile(np.eye(3), (n, 1, 1))
         for s, l in enumerate(LEGS):
@@ -143,6 +147,9 @@ class Rig:
             more += 0.012
             for s, l in enumerate(LEGS):
                 R[[l[0], l[1]]] = rot(np.array([0.0, 0.0, SIDE[s] * 0.012])) @ R[[l[0], l[1]]]
+        for s, l in enumerate(LEGS):  # knees that are not locked
+            R[l[0]] = R[l[0]] @ rot(np.array([-KNEE, 0.0, 0.0]))
+            R[l[1]] = R[l[1]] @ rot(np.array([np.arcsin(np.sin(KNEE) * self.thigh[s] / self.shin[s]), 0.0, 0.0]))
         body = [HIPS, SPINE, CHEST, *(j for l in LEGS for j in self.kids(l[0]))]
         for s, a in enumerate(ARMS):
             hang = 0.7  # radians from "level to the side": further down until the arm would touch the body
@@ -201,4 +208,3 @@ def placed(rig, R, hips, spot):
         return R, hips
     Y = yaw(a)
     return Y @ R, Y @ hips + [x, 0.0, z]
-

@@ -41,6 +41,16 @@ def turn_of(M):
     return v * (np.arctan2(s, c) / s) if s > 1e-9 else v
 
 
+def twist_of(M, axis):
+    """how far one matrix turns about an axis, whatever else it does"""
+    v = np.array([M[2, 1] - M[1, 2], M[0, 2] - M[2, 0], M[1, 0] - M[0, 1]])
+    c = 1 + M[0, 0] + M[1, 1] + M[2, 2]
+    if c < 0.02:
+        q = Rotation.from_matrix(M).as_quat()
+        return wrap(2 * np.arctan2(q[:3] @ axis, q[3]))
+    return 2 * np.arctan2(v @ axis, c)
+
+
 def arc(a, b):
     """the shortest turn from one direction to another"""
     n = cross(a, b)
@@ -87,4 +97,3 @@ class Glide:
         self.x = self.g + (y + t) * e
         self.v = (self.v - w * t) * e
         return self.x
-

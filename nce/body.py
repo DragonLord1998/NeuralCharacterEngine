@@ -474,5 +474,3 @@ class Work:
             x = x[x[:, 1] < self.NEAR]
             if len(x):
                 yield k, x[np.argsort(x[:, 1])[:4]] * [1, 0, 1]
-
-

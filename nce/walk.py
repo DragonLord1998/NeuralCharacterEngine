@@ -509,7 +509,11 @@ class Walk:
                     heel = max(heel, heel + (lo - heel) * land)
             foot = turn(k, heel)
             if rig.bends[k]:
-                h = min(heel, 0) if f["swing"] is None else heel * (0.35 * ease(min(1.0, f["swing"]["t"] / f["swing"]["long"] * 3)) if heel > 0 else 1.0)
+                h = (
+                    min(heel, 0)
+                    if f["swing"] is None
+                    else heel * (0.35 * ease(min(1.0, f["swing"]["t"] / f["swing"]["long"] * 3)) if heel > 0 else 1.0)
+                )
                 toe = keep[k][1] @ yaw(f["yaw"]) @ rot(np.array([h, 0, 0]))
             else:  # this foot does not bend at the ball
                 toe = foot
