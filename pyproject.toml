@@ -17,7 +17,7 @@ package-dir = { "nce.examples" = "examples" }  # so that Alex and Sam are there 
 
 [tool.setuptools.package-data]
 "nce.page" = ["*"]
-"nce.examples" = ["*.glb", "CREDITS.md"]
+"nce.examples" = ["*.glb", "*.json", "CREDITS.md"]
 "nce.examples.moves" = ["*.json"]
 
 [tool.ruff]

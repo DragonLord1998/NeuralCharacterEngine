@@ -156,6 +156,33 @@ def test_motion_file(who="alex"):
     assert np.abs(R[arm] @ R[arm].T - np.eye(3)).max() < 1e-9
 
 
+def test_prepared(who="alex"):
+    """What lies ready beside an example is what would be found out today, and the character moves the same with it. One that does not fit is
+    left aside. If this fails after a change of the engine: python -m nce prepare examples/alex.glb examples/sam.glb"""
+    file = EXAMPLES / f"{who}.glb"
+    c, anew = nce.load(file), nce.load(file, prepared=False)
+    assert c.known and not anew.known, f"{who}.prepared.json is older than {who}.glb or than the code"
+    assert [c.names[j] for j in c.roles.values()] == [c.known["bones"][j] for j in c.known["roles"].values()]
+    one, other = nce.Engine(c), nce.Engine(anew)
+    near = lambda a, b: np.allclose(a, b, atol=1e-9, rtol=1e-9)
+    assert near(one.weight, other.weight) and near(one.rig.stand, other.rig.stand) and near(one.rig.base, other.rig.base)
+    assert all(near(a, b) for p, q in zip(one.body.parts, other.body.parts) for a, b in zip(p, q))
+    for e in (one, other):
+        e.place(0, 0, 0)
+    assert np.abs(np.ravel(other.matrices) - c.known["pose"]).max() < 1e-3
+    for e in (one, other):
+        e.push("chest", force=[0, 0, 300])
+        for _ in range(30):
+            e.step(1 / 30)
+    assert near(one.places, other.places) and one.state == other.state
+
+    data, kept = file.read_bytes(), file.with_suffix(".prepared.json").read_text(encoding="utf-8")
+    assert nce.load(data, prepared=kept).known and not nce.load(data).known
+    for old in (kept.replace('"format": 1', '"format": 0'), kept.replace('"code": "', '"code": "0'), kept[:-9], b"[]", "nowhere.json"):
+        assert nce.load(data, prepared=old).known is None
+    assert nce.load(data + bytes(8), prepared=kept).known is None
+
+
 def test_list_for_the_browser():
     """browser.json names what a page can load from here while it runs: every module of Python, and nothing that is not there"""
     root = Path(__file__).resolve().parents[1]

@@ -44,6 +44,28 @@ Metres, seconds, radians, newtons. **y** is up, the character begins at 0, 0 and
 
 While it is off balance, on the floor or getting up, `play` and `walk` wait until it stands. A walk that is disturbed ends with `interrupted`; ask again if it still matters. `arrived` has the detail `short`: how many metres are missing, if a box was in the way.
 
+## Ready beforehand
+
+Before a character can move, the engine finds out from its skin how heavy each part is, where it feels the floor and how it stands. That takes about a second here and several in a browser. It can be done once:
+
+```sh
+python -m nce prepare alex.glb
+```
+
+This writes `alex.prepared.json` beside it (in a program: `nce.prepare("alex.glb")`). `nce.load("alex.glb")` finds it there. If both come over a network, it is `nce.load(bytes_of_the_glb, prepared=bytes_of_the_json)`. The character moves exactly the same with and without it.
+
+The file is plain JSON. A page can use these parts of it to show the character before the engine runs:
+
+| Field | Meaning |
+| --- | --- |
+| `format` | 1; another number means another shape of this file |
+| `character`, `code` | SHA-256 of the `.glb` and of the six modules the numbers come from. If one of them does not fit, the engine leaves the file aside and works everything out anew |
+| `bones` | their names in the order of the engine, which is not always that of the file |
+| `roles` | `{"hips": 0, ...}`: which of them is what |
+| `pose` | bones × 12 numbers, row by row, like `matrices`: how it stands at 0, 0 when it faces +z |
+
+`stand`, `base`, `weight`, `doubt`, `parts` and `touch` are for the engine alone. The sum of the code is taken from the `.py` files; where only compiled ones lie, a prepared file is not used. Alex and Sam have theirs beside them in `examples/`.
+
 ## How it works
 
 Four things take turns, and each begins with the pose and the speed that the one before it left.

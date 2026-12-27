@@ -8,6 +8,7 @@ import numpy as np
 
 from . import roles as names_of
 from .gltf import Glb
+from .prepared import beside, read
 
 X, Y, Z = np.eye(3)
 
@@ -43,6 +44,7 @@ class Character:
     points, faces   the skin in the common pose; bones, weights: the four bones each point hangs on
     made            the turn that brings each bone from the pose of the file into the common pose
     hair            from a .glb file: its strands and what leads them (see hair_of), or None
+    known           what was worked out about its body beforehand (see prepared.py), or None; so it has to be after a change of the skin or the bones
     uv, looks       from a .glb file: where each point lies on the pictures; {part: {'colour': (r, g, b), 'picture': (kind, bytes) or None}}
     """
 
@@ -55,7 +57,7 @@ class Character:
         joints, points = np.asarray(joints, float)[order], np.asarray(points, float)
         self.faces, self.bones, self.weights = np.asarray(faces, np.int64), to[np.asarray(bones)], np.asarray(weights, float)
         self.weights = self.weights / np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
-        self.uv, self.looks, self.hair = np.zeros((len(points), 2)), {}, None
+        self.uv, self.looks, self.hair, self.known = np.zeros((len(points), 2)), {}, None, None
         self.parts = parts or [("skin", 0, len(self.faces))]  # (material, from, to) of the faces
         self.roles = names_of.find(self.names, list(self.parent), note=roles)
         names_of.check(self.roles, self.names, list(self.parent))
@@ -157,9 +159,10 @@ class Character:
         return self.bones[np.arange(len(self.bones)), self.weights.argmax(1)]
 
 
-def load(path, roles=None):
-    """a character from a .glb file. roles: {'hips': 'name of the bone', ...} if they are not found by themselves"""
-    g = Glb(path)
+def load(file, roles=None, prepared=None):
+    """a character from a .glb file, or from its bytes. roles: {'hips': 'name of the bone', ...} if they are not found by themselves.
+    prepared: path or content of the file that `nce.prepare` has written; if it lies beside the .glb, it is found. False: without it"""
+    g = Glb(file)
     d, nodes = g.json, g.json["nodes"]
     parent = [-1] * len(nodes)
     for i, n in enumerate(nodes):
@@ -173,7 +176,7 @@ def load(path, roles=None):
         return world[i]
 
     if not d.get("skins"):
-        raise ValueError(f"{path} has no skeleton")
+        raise ValueError(f"{g.path or 'this file'} has no skeleton")
     used = sorted({j for s in d["skins"] for j in s["joints"]})
     own = {j: k for k, j in enumerate(used)}
     P, B, W, F, T, parts, looks, n = [], [], [], [], [], [], {}, 0
@@ -227,6 +230,9 @@ def load(path, roles=None):
     )
     c.uv, c.looks = np.concatenate(T).astype(float), looks
     c.hair = hair_of(g, c)
+    if prepared is None and g.path:
+        prepared = beside(g.path)
+    c.known = read(prepared, g.data, c.roles) if prepared else None
     return c
 
 

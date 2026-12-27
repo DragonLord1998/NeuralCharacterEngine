@@ -4,8 +4,9 @@ from pathlib import Path
 
 from .character import Character, load
 from .motion import Motion
+from .prepared import prepare
 
-__all__ = ["Character", "Engine", "Motion", "example", "load"]
+__all__ = ["Character", "Engine", "Motion", "example", "load", "prepare"]
 __version__ = "0.2.0"
 
 

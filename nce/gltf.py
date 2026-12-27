@@ -12,10 +12,12 @@ WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 class Glb:
     """a file that has been read: `json`, and `array(i)` for its numbers"""
 
-    def __init__(self, path):
-        data = Path(path).read_bytes()
+    def __init__(self, file):
+        """file: a path, or the bytes of the file"""
+        self.path = None if isinstance(file, (bytes, bytearray, memoryview)) else Path(file)
+        data = self.data = self.path.read_bytes() if self.path else bytes(file)
         if data[:4] != b"glTF":
-            raise ValueError(f"{path} is no .glb file")
+            raise ValueError(f"{self.path or 'this'} is no .glb file")
         self.json, self.bin, at = None, b"", 12
         while at < len(data):
             size, kind = struct.unpack_from("<II", data, at)

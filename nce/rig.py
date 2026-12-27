@@ -67,7 +67,8 @@ class Rig:
             self.line[j] += self.line[self.up[j]]
         self.far = c.joints / self.size - self.rest[self.own]  # where every bone of the character begins, seen from the one here
         self.long()
-        self.standing()
+        self.stand, self.base = (np.array(c.known[k]) for k in ("stand", "base")) if c.known else self.standing()
+        self.J = self.joints(self.stand, self.base)
 
     def before(self, k):
         """a finger bone hangs on the one before it, the first ones on the hand"""
@@ -129,7 +130,7 @@ class Rig:
 
     # ---- how the character stands ----
     def standing(self):
-        """arms hanging beside the body, but not in it; knees almost straight, the soles flat on the floor"""
+        """arms hanging beside the body, but not in it; knees almost straight, the soles flat on the floor. -> turns, place of the hips"""
         n = len(self.names)
         R = np.tile(np.eye(3), (n, 1, 1))
         for s, l in enumerate(LEGS):
@@ -160,10 +161,8 @@ class Rig:
                     break
                 hang += 0.03
             self.hang(R, s, hang)
-        self.stand = R
         P = self.joints(R, self.rest[0])
-        self.base = self.rest[0] - [0.0, float(self.skin(R, P)[:, 1].min()), 0.0]
-        self.J = self.joints(R, self.base)
+        return R, self.rest[0] - [0.0, float(self.skin(R, P)[:, 1].min()), 0.0]
 
     def slope(self, l):
         """how far a foot of the file is tilted: its heel and its ball should both touch the floor"""

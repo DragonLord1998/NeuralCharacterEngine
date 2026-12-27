@@ -142,40 +142,23 @@ class Body:
 
     def __init__(self, rig):
         self.rig = rig
-        J, part_of = rig.rest, np.full(len(rig.names), -1)
+        part_of = np.full(len(rig.names), -1)
         part_of[BONES] = np.arange(len(PARTS))
         for j in range(len(rig.names)):  # every bone belongs to the part above it
             part_of[j] = part_of[j] if part_of[j] >= 0 else part_of[rig.up[j]]
         self.part_of = part_of
-        v, f = without_sheets(rig.v, rig.f)
-        x, self.doubt = mostly(v, f) if open_edges(f).any() else (solid(v, f), 0.0)
-        part = self.divided(x, part_of[rig.main][cKDTree(rig.v).query(x)[1]])
-        self.weight = len(x) * CELL**3 * DENSITY * rig.size**3
+        skin, known = part_of[rig.main], rig.c.known
+        if known:  # it was worked out beforehand
+            self.weight, self.doubt = known["weight"], known["doubt"]
+            self.parts = [(m, np.array(c), np.array(turning)) for m, c, turning in known["parts"]]
+            self.touch = {k: np.array(p) for k, p in enumerate(known["touch"])}
+        else:
+            self.weight, self.doubt, self.parts = self.weighed(skin)
+            self.touch = self.felt(skin)
         self.force = self.weight / HEAVY  # newtons in the room for one newton in here
-        dense = HEAVY / max(len(x), 1)  # kilograms of one point
-        self.parts = []
-        for k, b in enumerate(BONES):
-            p = x[part == k] - J[b]
-            if len(p) < 3:
-                raise ValueError(f"no skin was found on the bone of {PARTS[k][0]}, so it has no weight")
-            m, c = len(p) * dense, p.mean(0)
-            d = p - c
-            self.parts.append((m, c, (np.eye(3) * (d**2).sum() - d.T @ d) * dense + np.eye(3) * m * CELL**2 / 12))
         self.mass = np.array([p[0] for p in self.parts])
         self.total = float(self.mass.sum())
-        skin = part_of[rig.main]
         self.feet(rig.skin(rig.stand, rig.J), skin)
-        self.touch = {}
-        for k, (_, _, _, _, many, _) in enumerate(PARTS):  # as far apart from each other as possible, a little under the skin
-            b, c = BONES[k], self.parts[k][1]
-            q = rig.v[(skin == k) & (rig.v[:, 1] > (0.04 if k in FEET else -9))] - J[b]  # the soles are there already
-            i = [int(np.linalg.norm(q - c, axis=1).argmax())]
-            d = np.linalg.norm(q - q[i[0]], axis=1)
-            while len(i) < min(many, len(q)):
-                i.append(int(d.argmax()))
-                d = np.minimum(d, np.linalg.norm(q - q[i[-1]], axis=1))
-            q = q[i]
-            self.touch[k] = q - (q - c) * np.minimum(0.4, 0.012 / np.maximum(np.linalg.norm(q - c, axis=1), 1e-6))[:, None]
         self.thick = {PART[n]: self.tubes(PART[n], skin == PART[n], pieces) for n, pieces in THICK.items()}
         self.belly = [self.core(k) for k in (0, 1)]  # arms cannot go through it; thighs may press into it
         self.model = mujoco.MjModel.from_xml_string(self.words())
@@ -184,6 +167,37 @@ class Body:
         self.most = np.array([p[2] for p in PARTS[1:]], float)
         self.set(rig.stand, rig.base)
         self.part_legs()
+
+    def weighed(self, skin):
+        """from the space that its skin encloses. skin: the part each of its points belongs to"""
+        rig = self.rig
+        v, f = without_sheets(rig.v, rig.f)
+        x, doubt = mostly(v, f) if open_edges(f).any() else (solid(v, f), 0.0)
+        part = self.divided(x, skin[cKDTree(rig.v).query(x)[1]])
+        dense, parts = HEAVY / max(len(x), 1), []  # kilograms of one point
+        for k, b in enumerate(BONES):
+            p = x[part == k] - rig.rest[b]
+            if len(p) < 3:
+                raise ValueError(f"no skin was found on the bone of {PARTS[k][0]}, so it has no weight")
+            m, c = len(p) * dense, p.mean(0)
+            d = p - c
+            parts.append((m, c, (np.eye(3) * (d**2).sum() - d.T @ d) * dense + np.eye(3) * m * CELL**2 / 12))
+        return len(x) * CELL**3 * DENSITY * rig.size**3, doubt, parts
+
+    def felt(self, skin):
+        """points of every part that feel the floor: as far apart from each other as possible, a little under the skin"""
+        rig, touch = self.rig, {}
+        for k, (_, _, _, _, many, _) in enumerate(PARTS):
+            c = self.parts[k][1]
+            q = rig.v[(skin == k) & (rig.v[:, 1] > (0.04 if k in FEET else -9))] - rig.rest[BONES[k]]  # the soles are there already
+            i = [int(np.linalg.norm(q - c, axis=1).argmax())]
+            d = np.linalg.norm(q - q[i[0]], axis=1)
+            while len(i) < min(many, len(q)):
+                i.append(int(d.argmax()))
+                d = np.minimum(d, np.linalg.norm(q - q[i[-1]], axis=1))
+            q = q[i]
+            touch[k] = q - (q - c) * np.minimum(0.4, 0.012 / np.maximum(np.linalg.norm(q - c, axis=1), 1e-6))[:, None]
+        return touch
 
     def divided(self, x, part):
         """rigs differ in which bone holds the belly and the seat: the trunk is cut where its joints are"""
