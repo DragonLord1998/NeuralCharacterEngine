@@ -20,7 +20,6 @@ from nce.engine import FADE
 from nce.limbs import Fade
 from nce.rig import ARMS, CHEST, HIPS, LEGS, SPINE
 from nce.many import Skin, joints
-from nce.rise import Up
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
@@ -180,30 +179,34 @@ def test_gets_up_however_it_lies(who="alex"):
 
 
 def test_lies_as_long_on_a_slow_computer(who="alex"):
-    """how long it lies there does not depend on the pictures a second, or on how much stands around; and no picture has to wait"""
+    """how long it lies there does not depend on the pictures a second, or on how much stands around; and no picture has to wait. Whole steps are
+    looked at from the moment when it is down: while the physics brings the last arm to rest, and while it thinks about getting up"""
     e, ring = fresh(who), [[r * np.cos(a), 0.4, r * np.sin(a), 0.4, 0.8, 0.4, -a] for r in (1.6, 2.3) for a in np.arange(12) * np.pi / 6]
+
+    def lies(angle, things):
+        """-> milliseconds of one processor for every step from when it is down until it begins to get up"""
+        e.boxes(things)
+        e.place(0, 0)
+        shove(e, 750, angle)
+        steps = []
+        for _ in range(20 * fps):
+            t = time.process_time()
+            e.step(1 / fps)
+            if e.state == "getting up":
+                break
+            if e.state == "lying":
+                steps.append(1000 * (time.process_time() - t))
+        return steps
+
     for fps in (12, 30, 60):
         waits, long = [], []
         for k, angle in enumerate((0.0, 1.6, 2.9, 4.5)):
-            e.boxes(ring if k % 2 else [])
-            e.place(0, 0)
-            shove(e, 750, angle)
-            for _ in range(20 * fps):
-                e.step(1 / fps)
-                if e.up:
-                    break
-            took = []
-            for _ in range(3):  # the same three times over: other programs slow down now this step, now that one
-                e.up, e.state, steps = Up(e.routes, *e.up.lies, e.things), "lying", []
-                while e.state != "getting up" and len(steps) < 20 * fps:
-                    t = time.process_time()
-                    e.step(1 / fps)
-                    steps.append(1000 * (time.process_time() - t))
-                took.append(steps)
-            waits.append(len(steps) / fps)
+            # the same fall three times over: other programs slow down now this step, now that one
+            took = [lies(angle, ring if k % 2 else []) for _ in range(3)]
+            waits.append(len(took[0]) / fps)
             long.append(np.min(took, axis=0).max())
         print(f"      {fps} steps a second: lies there {min(waits):.1f} to {max(waits):.1f} s, longest step {max(long):.0f} ms of one processor")
-        assert 1.5 < min(waits) and max(waits) < 4 and max(long) < (40 if fps > 20 else 80)
+        assert 1.5 < min(waits) and max(waits) < 5 and max(long) < 40
     e.boxes([])
 
 

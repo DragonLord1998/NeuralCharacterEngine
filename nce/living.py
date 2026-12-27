@@ -228,7 +228,6 @@ class Living:
         self.way, self.own = vectors(self.usual @ self.own0.transpose(0, 2, 1)), None
         self.spare = self.gone = self.rests = self.hit = 0.0
         self.landed = self.down = 0.0  # seconds since it came down, and that its trunk has been at rest
-        self.quick = 9.0  # the fastest turn of a joint, radians a second
         self.floor = self.broken = False
         self.slid, self.stuck, self.side, self.tried = 0.0, 0.0, None, {}  # when it has to come off something it hangs over
         self.sides = {}
@@ -591,7 +590,6 @@ class Living:
             self.floor = True
         slow = np.linalg.norm(d.qvel[:3]) < 0.10 and np.abs(turn).max() < 1.0
         rests = np.linalg.norm(d.qvel[:3]) < 0.15 and np.abs(d.qvel[3:12]).max() < 0.7  # hips, spine and chest
-        self.quick = np.abs(turn).max()
         self.down = self.down + dt if rests and self.t > 0.6 and not self.hits else 0.0
         self.calm = self.calm + dt if slow and not self.hits else 0.0
 

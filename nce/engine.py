@@ -102,8 +102,7 @@ class Engine:
         self.body = Body(rig)
         self.weight, self.closed = self.body.weight, self.body.doubt < 0.005
         self.living, self.walker, self.soul, self.worker = Living(self.body), Walk(rig), Soul(rig, seed), Work(self.body, effort_every)
-        # the ways from the floor, the one it is on while it gets up, and what it thinks about that while its last limb comes to rest
-        self.routes, self.up, self.ahead = Routes(self.body), None, None
+        self.routes, self.up = Routes(self.body), None  # the ways from the floor, and the one it is on while it gets up
         self.spot = (0.0, 0.0, 0.0)  # where it stands: x, z, angle
         self.now, self.then, self.old, self.fade, self.mix, self.long = None, None, None, None, 1.0, FADE
         self.made, self.things, self.pushes, self.waiting = {}, np.zeros((0, 7)), [], None
@@ -214,7 +213,7 @@ class Engine:
         self.living.stop()
         self.walker.stop()
         self.put_away()
-        self.up, self.ahead, self.pushes, self.waiting, self.settling = None, None, [], None, False
+        self.up, self.pushes, self.waiting, self.settling = None, [], None, False
         self.spot = (x / self.rig.size, z / self.rig.size, facing)
         self.last = self.before = placed(self.rig, self.rig.stand, self.rig.base, self.spot)
         self.worker.forget()
@@ -286,7 +285,7 @@ class Engine:
             self.living.begin(*self.whole())
             self.living.steps = 0
             self.walker.stop()
-            self.now, self.old, self.mix, self.up, self.ahead = None, None, 1.0, None, None
+            self.now, self.old, self.mix, self.up = None, None, 1.0, None
 
     def change(self, motion, fade=None, spot=None):
         """from whatever it does now into a movement, or into standing. spot: where that begins"""
@@ -388,13 +387,10 @@ class Engine:
             self.tell("falling")
         down = L.phase == FALL and L.t > 0.6
         self.state = "lying" if down else "falling" if L.phase == FALL else "stepping" if L.phase == LIFT else "balancing"
-        if down:
-            self.think_ahead(R, h, t)
         if not L.over:
             return R, h
         if L.floor:
-            self.up, self.ahead = self.way_up(R, h), None
-            self.up.lie(R, h)
+            self.up = Up(self.routes, R, h, self.things, L.down, L.landed)
             L.stop()
         else:  # firm again: the feet are put side by side by the rules of walking
             self.spot = L.spot()
@@ -403,21 +399,6 @@ class Engine:
             self.settling = True
             self.tell("balanced")
         return R, h
-
-    def way_up(self, R, h):
-        """what it thinks about getting up from where it lies: from the beginning, if an arm or a leg has moved since"""
-        L, ahead = self.living, self.ahead
-        if ahead and not ahead.moved(R, h):
-            return ahead
-        return Up(self.routes, R, h, self.things, L.down, L.landed, ahead and ahead.options)
-
-    def think_ahead(self, R, h, t):
-        """thinks about getting up as soon as the trunk rests, while arms and legs still settle"""
-        if self.living.down < 0.2:
-            self.ahead = None
-        elif self.living.quick < 1.5:
-            self.ahead = self.way_up(R, h)
-            self.ahead.wait(t)
 
     def resume(self):
         """goes on with what it did before it was disturbed"""

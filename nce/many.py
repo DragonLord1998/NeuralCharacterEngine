@@ -10,12 +10,13 @@ from .turns import AHEAD
 
 # ---- turns.py for many: the last one or two axes are a direction or a turn ----
 def units(v, other=AHEAD):
-    l = np.sqrt((v * v).sum(-1, keepdims=True))
+    l = np.sqrt(dots(v, v))[..., None]
     return np.where(l > 1e-7, v / np.maximum(l, 1e-7), other)
 
 
 def dots(a, b):
-    return (a * b).sum(-1)
+    x, y, z = (a[..., k] * b[..., k] for k in (0, 1, 2))
+    return x + y + z  # a sum over so short an axis takes NumPy four times as long
 
 
 def square(a, b):
@@ -26,7 +27,7 @@ def square(a, b):
 
 def rots(v):
     """matrices of rotation vectors"""
-    a = np.sqrt((v * v).sum(-1))
+    a = np.sqrt(dots(v, v))
     x, y, z = np.moveaxis(v / np.maximum(a, 1e-9)[..., None], -1, 0)
     c, s = np.cos(a), np.sin(a)
     k = 1 - c

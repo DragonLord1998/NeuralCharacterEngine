@@ -32,7 +32,7 @@ After that it is the engine of [engine.md](engine.md), with two things to think 
 | | |
 | --- | --- |
 | standing, two movements, walking | at most 0.03 mm apart |
-| pushed, thrown over, on the floor and up again | at most 0.23 mm apart, and the same states |
+| pushed, thrown over, on the floor and up again | at most 0.23 mm apart, 1.0 mm on the way up, and the same states |
 | from one movement into another: JavaScript instead of Python in WebAssembly | 9.7 times as quick, at most 6·10⁻¹⁵ apart |
 | how the joints pull | 2.0 times as quick, at most 7·10⁻¹⁰ Nm apart |
 | 21.5 s of life at 60 steps a second | 14.7 s of processor time |

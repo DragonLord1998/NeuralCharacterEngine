@@ -24,7 +24,7 @@ from .reach import Arms, pose, smooth
 from .rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
 from .turns import UP, cross, length, level, quats, rot, unit, vectors, yaw
 
-REST, PIECES = 1.5, 30  # seconds that somebody lies there at least, and so many pieces of thinking in each of them
+REST, THOUGHT = 1.5, 150  # seconds that somebody lies there at least, and milliseconds of thinking in each of them
 PATIENCE, LONGER, BAD = 2.6, 3.6, 0.05  # seconds after which the best way found so far is taken, and if it is as bad as that
 LONGEST = 4.3  # seconds after which nobody lies there any longer, however long it took them to come to rest
 EARLY, LATER = 26, 22  # so many moments of the first bit of the way, and of the rest, are checked beforehand
@@ -46,12 +46,11 @@ ROUNDS = 12  # so often what is in the way is pushed a little farther
 WAYS = 6  # so many of them are looked at closely, if the first ones do not go well
 UNKNOWN = 0.04  # what one thinks of a way that has not been looked at: it is, if the others are worse
 FINE = 0.03  # a route as good as this is taken at once
-LAID = "name times long looks near soft moments spot lift swing spread tilt way fold hops carry arms".split()  # what `lay` sets
+LAID = "name times long looks near soft moments spot lift swing spread tilt way fold hops carry".split()  # what `lay` sets
 ROUTES, SAMPLES, KNOTS = 5, 15, 11  # so many ways and directions are tried, at so many moments each; moments for which the arms look for a way
 SIDES, AT_ONCE, LOOKED = 24, 48, 8  # directions to get up in; so many places are held against the things around in one piece, in so many pieces
 FLESHY, TILT = 0.006, 0.35  # metres that flesh gives way under more than twice the pressure; radians that the body is tilted at most to rest
 LOOSE = 0.05  # metres that a leg which is drawn in may lift the trunk; what is deeper is lifted itself
-SETTLES = 0.10  # metres that a hand or a foot may still move after the thinking has begun; the way found then begins there
 HASTE = 3.0  # metres a second: nobody who gets up moves a hand or a foot faster
 ROUND = 0.13  # metres from the floor to the middle of a body that rolls over
 WIDE = 0.7  # radians that a leg or an arm swings aside at most
@@ -383,37 +382,24 @@ class Routes:
 class Up:
     """the way from lying to standing"""
 
-    def __init__(self, routes, R, hips, things=(), rested=0.0, since=0.0, options=None):
+    def __init__(self, routes, R, hips, things=(), rested=0.0, since=0.0):
         """R, hips: how the body lies now. things: rows of x, y, z, width, height, depth, angle that are in the way.
-        rested: seconds for which its trunk has been lying still. since: seconds since it came down. options: places and directions that were
-        found before only an arm or a leg moved"""
-        self.routes, self.rig, self.t, self.lain, self.rested, self.done = routes, routes.rig, 0.0, 0.0, rested, 0
-        self.since, self.options, self.ready, self.began = since, options, False, self.rig.joints(R, hips)
-        self.lie(R, hips)
-        self.things = np.array(walls_solid(around(things, hips, NEAR, len(things)), self.rig.joints(R, hips))).reshape(-1, 7)
-        self.best = np.inf, None, None, None  # how bad it is, the way, what `clear` found for it, and how it was laid
-        self.long, self.work = np.inf, self.plan(self.things)
-
-    def moved(self, R, hips):
-        """does it lie so differently now that it has to think again?"""
-        return np.abs(self.rig.joints(R, hips) - self.began).max() > SETTLES
-
-    def lie(self, R, hips):
-        """how it lies: a hand or a foot may still move a little after the thinking has begun"""
+        rested: seconds for which its trunk has been lying still. since: seconds since it came down"""
+        self.routes, self.rig, self.t, self.lain, self.rested, self.since = routes, routes.rig, 0.0, 0.0, rested, since
         self.lies, self.first = (R, hips), Moment.of(self.rig, R, hips)
         self.lying = np.concatenate((self.first.turns, self.first.frames(self.rig)))
-        self.deep = float(self.routes.lowest(R[None], self.rig.joints(R, hips)[None]).min())  # so far it lies in the floor
-        fingers = self.routes.fingers  # how they lie now fades
+        self.deep = float(routes.lowest(R[None], self.rig.joints(R, hips)[None]).min())  # so far it lies in the floor
+        fingers = routes.fingers  # how they lie now fades
         self.curl = vectors(R[self.rig.up[fingers]].transpose(0, 2, 1) @ R[fingers]) if fingers else None
-        if self.ready:
-            self.take()
+        self.things = np.array(walls_solid(around(things, hips, NEAR, len(things)), self.rig.joints(R, hips))).reshape(-1, 7)
+        self.best = np.inf, None, None  # how bad it is, the way, and what `clear` found for it
+        self.long, self.ready, self.due, self.work = np.inf, False, 0.0, self.plan(self.things)
 
     def plan(self, things):
         """Always goes on with the way that looks best, as far as it is known: first only roughly, then with its arms, then lifted out of the
-        floor and apart. Until one is fine, or it takes too long. Pauses again and again"""
-        if not self.options:
-            self.options = yield from self.choose(things)
-        options = self.options
+        floor and apart. Until one is fine, or it takes too long. Pauses again and again, and says about how many milliseconds of a laptop
+        it has taken since the pause before"""
+        options = yield from self.choose(things)
         # the usual ones first, and early on also the other way to get up
         order = sorted((k + 1.5 * j, k, j) for k in range(len(options)) for j in range(len(TRIES)))
         left, ways, looked = [(options[k], TRIES[j]) for _, k, j in order], [], 0
@@ -422,47 +408,44 @@ class Up:
             if left and least > UNKNOWN * (1 + 0.25 * len(ways)) and not (self.late and ways):
                 option, how = left.pop(0)
                 self.lay(option, how)
-                yield
+                yield 5
                 ways.append([self.rough() + 0.006 * (option[0] - options[0][0]), option, how, None])
-                yield
+                yield 6
                 continue
             way = next(way for way in ways if way[0] == least)
             bad, option, how, laid = way
             if laid is None:
                 self.lay(option, how)
-                yield
+                yield 5
                 yield from self.settle()
                 way[0] = max(bad, (yield from self.free_arms()))
                 way[3] = {k: getattr(self, k) for k in LAID}
-                yield
+                yield 0.5
                 continue
             self.__dict__.update(laid)
-            yield from self.clear(laid, (option, how))
+            yield from self.clear(laid)
             looked += 1
             if self.best[0] < FINE * (1 + 0.25 * looked) or looked == WAYS:
                 return
             way[0] = np.inf
-            yield
+            yield 2
 
     @property
     def late(self):
         return self.lain > min(PATIENCE if self.best[0] < BAD else LONGER, LONGEST - self.since)
 
-    def think(self, pieces=10**6):
-        """so many more pieces of thinking about the way, each of a few milliseconds"""
-        for _ in range(pieces if not self.ready else 0):
-            if self.late and self.best[1] or next(self.work, "done") == "done":
-                self.ready = True
-                self.take()
-                break
-
-    def take(self):
-        """the best way is begun, from how it lies now"""
-        self.bad, laid, found, how = self.best
-        self.lay(*how)
-        for s, poses in enumerate(laid["arms"]):
-            self.fold.reached[s] = smooth(np.concatenate((self.fold.arms[s][0][None], poses[1:])))
-        self.lift, self.spread, self.swing, self.tilt = found
+    def think(self, much=np.inf):
+        """thinks about the way for so many more milliseconds. They are what the pieces usually take, not measured: the same everywhere, and
+        a piece that took longer than there was time for is made up for by the next ones"""
+        self.due += much
+        while self.due > 0 and not self.ready:
+            took = None if self.late and self.best[1] else next(self.work, None)
+            if took is None:
+                bad, laid, found = self.best
+                self.__dict__.update(laid, bad=bad, ready=True)
+                self.lift, self.spread, self.swing, self.tilt = found
+            else:
+                self.due -= took
 
     def lay(self, option, how):
         """one route: its moments in the room and what lies between them"""
@@ -484,7 +467,6 @@ class Up:
         self.way = Way(self.rig, self.times, M, turns=(self.lying[None], (Y @ turned)))
         self.fold = Fold(self.rig, (M[0], self.lies[0]), (M[1], Y @ R), over, *how)
         self.fold.look_ahead(self.way, self.times[1])
-        self.arms = [None, None]
         self.hops = []  # a foot or a hand that is put somewhere else goes there through the air
         for a, b, t0, t1 in zip(M, M[1:], self.times, self.times[1:]):
             for k in range(1, 5 if t0 else 3):  # the arms look for their first way themselves
@@ -517,10 +499,10 @@ class Up:
         m = self.changed(self.plain(t, arms=False), t)
         R, _, P = self.pose(m, t)
         walls = (lambda points: depth(points[..., None, :], self.things) + THICK[6:9]) if len(self.things) else None
-        yield
+        yield 8
         for s in sorted((0, 1), key=lambda s: P[0, ARMS[s][1], 1]):
             poses, bad = yield from routes.arms.way(s, *self.fold.arms[s], R, P, walls, other)
-            self.fold.reached[s], self.arms[s] = smooth(poses), poses
+            self.fold.reached[s] = smooth(poses)
             other, worst = routes.arms.seen(s, poses, R, P), max(worst, bad)
         return worst
 
@@ -546,7 +528,7 @@ class Up:
         options.sort(key=lambda o: o[0])
         if not len(things):
             return [*options[: ROUTES - 1], next(o for o in options if o[1] != options[0][1])]
-        yield
+        yield 5
         # most places next to furniture are in it with hips, chest or a foot from the beginning, which is seen quickly
         few = [HIPS, CHEST, HEAD, LEGS[0][2], LEGS[1][2]]
         begins = {(name, k): self.routes.all[name][4][0, few] @ Y[k].T for name in ("back", first) for k in range(SIDES)}
@@ -554,7 +536,7 @@ class Up:
         options = [options[k] for k in np.flatnonzero(deep < -0.5 * FLESH)] or [options[deep.argmin()]]
         best, free, share = (np.inf, None), [], np.linspace(0, 1, 8)[:, None]
         for k in range(0, min(len(options), LOOKED * AT_ONCE), AT_ONCE):
-            yield
+            yield 4
             some, points = options[k : k + AT_ONCE], []
             for _, name, psi, at, _ in some:
                 way = self.routes.all[name][4] @ yaw(psi).T + at
@@ -647,11 +629,13 @@ class Up:
         P = joints(self.rig, R, h)
         low = self.routes.lowest(R, P)
         legs = low[:, [1, 2, 5, 6]].min(1)
+        every = low
         self.over_legs = np.maximum(low[:, 0] - legs - LOOSE - 0.4 * self.fold.limbs(np.minimum(t / self.times[1], 1)), 0.0) * (t < self.times[1])
         low = np.minimum(low[:, 0], legs)
         by = np.where(t < self.times[1], self.deep * (1 - eases(t / 0.8)) - low, np.minimum(-low, 0.0))
         h[:, 1] += by
         P[:, :, 1] += by[:, None]
+        self.low = every + by[:, None]
         return R, h, P
 
     def at(self, t):
@@ -665,12 +649,12 @@ class Up:
         t = self.looks[self.looks < self.times[1]][::2]
         plain = self.plain(t)
         for _ in range(2):
-            yield
+            yield 3
             R, _, P = self.pose(self.changed(plain, t), t)
             self.rest(R, P, t)
 
-    def clear(self, laid, how):
-        """what is too low is lifted, softly before and after. Pauses after every look at the whole way, and remembers the best one"""
+    def clear(self, laid):
+        """what is too low is lifted, softly before and after. Pauses three times in every look at the whole way, and remembers the best one"""
         t, limbs = self.looks, self.routes.limbs
         self.lift, self.swing, self.spread = np.zeros((LOOKS, 9)), np.zeros((LOOKS, 4)), np.zeros((LOOKS, 4, 3))
         plain = self.plain(t)
@@ -681,9 +665,10 @@ class Up:
         fades = np.maximum(0.0, 1 - 2.5 * t / self.long)[:, None]  # what is too deep as it lies now may be so for a while, less and less
         best, step = None, 1.0
         for _ in range(ROUNDS):
-            yield
+            yield 1
             R, h, P = self.pose(self.changed(plain, t), t)
-            under = self.routes.lowest(R, P) - self.over_legs[:, None]
+            under = self.low - self.over_legs[:, None]
+            yield 4
             deep, *where = limbs.look(R, P)
             deep = deep - np.maximum(0.0, deep[0]) * fades - limbs.soft
             deep[np.ix_(t >= self.times[1], limbs.legs)] = 0  # the moments themselves keep the legs apart
@@ -695,14 +680,17 @@ class Up:
             if best is None or bad < best[0]:
                 best, step = (bad, *self.found), 1.0
                 if bad < self.best[0]:
-                    self.best = bad, laid, self.found, how
+                    self.best = bad, laid, self.found
+                if bad < 0.008:
+                    break
+                yield 2
                 aside, up = self.softly(limbs.apart(P, deep, *where, walls)), self.softly((self.near[..., None] * need).max(1))
                 for j, which, what in self.carry:  # what stays on the floor from one moment to the next
                     now = (t > self.times[j]) & (t < self.times[j + 1])
                     up[now, what] -= under[np.ix_(now, which)].min(1)
             else:  # it was pushed too far, out of one thing and into another
                 step /= 2
-            if best[0] < 0.008 or step < (0.2 if best[0] < BAD else 0.6):
+            if step < (0.2 if best[0] < BAD else 0.6):
                 break
             self.spread = np.clip(best[2] + step * aside, -WIDE, WIDE)
             self.lift, self.swing = np.minimum(best[1] + step * up, MOST), np.zeros((LOOKS, 4))
@@ -748,24 +736,18 @@ class Up:
             at = (p[..., None] * x).sum(1)
             wide = np.einsum("tn,tna,tnb->tab", p, x, x) - at[:, :, None] * at[:, None] + 1e-4 * np.eye(2)
             step = FLESHY * np.linalg.solve(wide, at[..., None])[..., 0]
-            by += step * np.minimum(1.0, 0.1 / np.maximum(np.sqrt(dots(step, step)), 1e-9))[:, None]
+            by += step * np.minimum(1.0, 0.1 / np.maximum(np.hypot(*step.T), 1e-9))[:, None]
         more = np.zeros((LOOKS, 3))
         by *= (eases(t / 0.3) * (1 - eases((t - self.times[1] + 0.4) / 0.4)))[:, None]
         more[:, 0], more[:, 2] = np.interp(self.looks, t, -by[:, 1], right=0), np.interp(self.looks, t, by[:, 0], right=0)
         self.tilt = np.clip(self.tilt + self.softly(more), -TILT, TILT)
 
-    def wait(self, dt):
-        """lies there for dt seconds and thinks"""
-        self.lain += dt
-        self.rested += dt
-        pieces = int(self.lain * PIECES) - self.done
-        self.done += pieces
-        self.think(pieces * (2 if self.late else 1))
-
     def run(self, dt):
         """goes on by dt seconds. -> the pose; as it lies, until it has rested and found a way"""
         if not self.ready or self.rested < REST:
-            self.wait(dt)
+            self.lain += dt
+            self.rested += dt
+            self.think(dt * THOUGHT)
             return self.lies
         self.t += dt
         return self.at(self.t)

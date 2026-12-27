@@ -9,20 +9,16 @@ import numpy as np
 from .many import dots, units
 from .rig import ARMS, CHEST, HEAD, LEGS, NECK, SIDE
 
-FAR, LONG, TURNS = (
-    40,
-    (0.5, 0.75, 0.97),
-    (-1.6, -0.8, 0.0, 0.8, 1.6),
-)  # directions ahead and behind; how far stretched; how far the elbow is turned aside
+FAR = 40  # directions ahead, and as many behind
+LONG = 0.5, 0.75, 0.97  # how far stretched
+TURNS = -1.6, -0.8, 0.0, 0.8, 1.6  # how far the elbow is turned aside
 STEP = 0.30  # metres that an elbow or a finger tip moves at most from one moment to the next
 # moving costs as much as it is long, squared; and every metre inside of something, every metre too far, a turn of the elbow round the arm by
 # far more than 60 degrees, and going through something
 DEEP, HURRY, TWIST, THROUGH = 6.0, 4.0, 1.0, 1.0
-TOO_BAD, MANY = (
-    0.8,
-    24,
-)  # what costs so much more than the best is not followed any farther; so many ways round are tried for one that goes through something
-HAND, WIDE = 0.10, np.array([0.055, 0.045, 0.035])  # metres: from the wrist to where the fingers bend; how thick it is at elbow, wrist, fingers
+TOO_BAD = 0.8  # what costs so much more than the best is not followed any farther
+MANY = 24  # so many ways round are tried for one that goes through something
+HAND, WIDE = 0.10, np.array([0.055, 0.045, 0.035], "f4")  # metres: from the wrist to where the fingers bend; how thick it is at elbow, wrist, fingers
 
 
 def elbow(wrist, pole, a, b):
@@ -39,21 +35,32 @@ def pose(wrist, pole, a, b):
     return np.stack((wrist, pole, E, wrist + units(wrist - E) * HAND), -2)
 
 
+def rows(v):
+    """x, y, z as the first axis: hundreds of poses are then one row in the memory, which NumPy adds up several times as fast"""
+    return np.moveaxis(v, -1, 0).astype("f4")
+
+
+def products(a, b):
+    """`dots` for these"""
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
 def between(p, d, q, e):
-    """the shortest way from the second to the first of two lines that go from p by d, and from q by e"""
-    r, dd, de, ee = p - q, dots(d, d), dots(d, e), np.maximum(dots(e, e), 1e-9)
-    f, g = dots(d, r), dots(e, r)
+    """the shortest way from the second to the first of two lines that go from p by d, and from q by e; x, y, z come first"""
+    r, dd, de, ee = p - q, products(d, d), products(d, e), np.maximum(products(e, e), 1e-9)
+    f, g = products(d, r), products(e, r)
     s = np.clip((de * g - ee * f) / np.maximum(dd * ee - de * de, 1e-6), 0, 1)
     t = np.clip((de * s + g) / ee, 0, 1)
     s = np.clip((de * t - f) / dd, 0, 1)
-    return r + s[..., None] * d - t[..., None] * e
+    return r + s * d - t * e
 
 
 def passed(f, g, thick):
     """does an arm have to go through one of some round pieces to get from one place beside them to another? f, g: the ways from the pieces
-    to the arm, first and then"""
-    ab, aa, bb, near = dots(f, g), dots(f, f), dots(g, g), (0.6 * (thick + WIDE[1])) ** 2
-    return ((ab < 0) & (aa * bb - ab * ab < near * (aa + bb - 2 * ab))).any(-1)  # it comes from one side to the other, and close
+    to the arm, first and then: x, y, z by pieces by ways"""
+    ab, aa, bb = products(f, g), products(f, f), products(g, g)
+    near = (0.6 * (thick + WIDE[1])).reshape(-1, *[1] * (ab.ndim - 1)) ** 2
+    return ((ab < 0) & (aa * bb - ab * ab < near * (aa + bb - 2 * ab))).any(0)  # it comes from one side to the other, and close
 
 
 class Arms:
@@ -96,15 +103,17 @@ class Arms:
         if other is not None:
             a, b = np.concatenate((a, other[:, :2]), 1), np.concatenate((b, other[:, 1:]), 1)
             wide, some = np.r_[wide, WIDE[:2]], np.r_[some, True, True]
-        a, b, E, T, at = (x.astype("f4") for x in (a[:, None], (b - a)[:, None], E, T, at))
-        gap = between(E[:, :, None], (T - E)[:, :, None], a, b)
-        deep = (wide + WIDE[1] - np.sqrt(dots(gap, gap))).max(2)
-        above = 0.5 * (E - at[:, None])
-        far = between(at[:, None, None] + above[:, :, None], above[:, :, None], a[:, :, some], b[:, :, some])
-        deep = np.maximum(deep, (wide[some] + WIDE[0] - np.sqrt(dots(far, far))).max(2))
+        # x, y, z by moments by pieces by poses
+        a, b, e, hand, at = rows(a)[..., None], rows(b - a)[..., None], rows(E)[:, :, None], rows(T - E)[:, :, None], rows(at)[..., None, None]
+        thick = wide.astype("f4")[:, None]
+        gap = between(e, hand, a, b)
+        deep = (thick + WIDE[1] - np.sqrt(products(gap, gap))).max(1)
+        above = 0.5 * (e - at)
+        far = between(at + above, above, a[:, :, some], b[:, :, some])
+        deep = np.maximum(deep, (thick[some] + WIDE[0] - np.sqrt(products(far, far))).max(1))
         if not trunk:
             deep = np.maximum(deep, 0.0) + np.maximum(0.0, np.maximum(WIDE[0] - E[..., 1], WIDE[2] - T[..., 1]))
-        return deep, np.concatenate((gap, far), 2), np.r_[wide, wide[some]].astype("f4")
+        return deep, np.concatenate((gap, far), 2).swapaxes(0, 1), np.r_[wide, wide[some]].astype("f4")
 
     def way(self, s, first, last, R, P, walls, other=None):
         """from the first pose to the last one while the body goes through these moments. Pauses again and again.
@@ -115,36 +124,38 @@ class Arms:
             now = slice(k, k + 2)
             c, g, wide = self.in_the_way(s, every, R[now], P[now], other=None if other is None else other[now])
             if walls:
-                yield
+                yield 2
                 C, at = R[now, CHEST], P[now, CHEST] + R[now, CHEST] @ (self.rig.rest[ARMS[s][1]] - self.rig.rest[CHEST])
                 c = c + np.maximum(0.0, walls(at[:, None, None] + every[:, [2, 0, 3]] @ C.swapaxes(1, 2)[:, None])).max(2)
             cost += list(c)
             gaps += list(g)
-            yield
-        cost = np.array(cost)
+            yield 2
+        cost = np.array(cost, "f4")
         moves = self.moves[s]
         ends = [self.move(p[None], every[:count])[0] for p in (first, last)]
         moves = np.block([[moves, ends[0][:, None]], [ends[1], np.inf]]).astype("f4")  # to which one, from which one
-        sums, came = np.full(len(every), np.inf), []
+        sums, came = np.full(len(every), np.inf, "f4"), []
         sums[count] = 0.0
         for k in range(1, len(R)):
-            new, back = np.full(len(every), np.inf), np.zeros(len(every), int)
+            new, back = np.full(len(every), np.inf, "f4"), np.zeros(len(every), int)
             left, right = np.flatnonzero(sums < sums.min() + TOO_BAD), np.arange(count) if k < len(R) - 1 else np.array([count + 1])
             right = right[cost[k, right] < cost[k, right].min() + 0.5 * TOO_BAD / DEEP]
             all_ = moves[np.ix_(np.minimum(right, count), left)] + sums[left]
             best = all_.argmin(1)
             least = all_[np.arange(len(right)), best]
-            wrong = np.flatnonzero(passed(gaps[k - 1][left[best]], gaps[k][right], wide))
+            wrong = np.flatnonzero(passed(gaps[k - 1][:, :, left[best]], gaps[k][:, :, right], wide))
             if len(wrong):  # these look for another one to come from
                 some = np.argpartition(all_[wrong], MANY, 1)[:, :MANY] if len(left) > MANY else np.tile(np.arange(len(left)), (len(wrong), 1))
-                bad = np.take_along_axis(all_[wrong], some, 1) + THROUGH * passed(gaps[k - 1][left[some]], gaps[k][right[wrong], None], wide)
+                bad = np.take_along_axis(all_[wrong], some, 1) + THROUGH * passed(
+                    gaps[k - 1][:, :, left[some]], gaps[k][:, :, right[wrong], None], wide
+                )
                 n = bad.argmin(1)
                 best[wrong], least[wrong] = some[np.arange(len(wrong)), n], bad.min(1)
             back[right], new[right] = left[best], least + DEEP * cost[k, right]
             sums = new
             came.append(back)
             if k % 2 == 0:
-                yield
+                yield 3
         ways = [count + 1]
         for back in came[::-1]:
             ways.append(int(back[ways[-1]]))
