@@ -187,10 +187,11 @@ def test_list_for_the_browser():
     """browser.json names what a page can load from here while it runs: every module of Python, and nothing that is not there"""
     root = Path(__file__).resolve().parents[1]
     d = json.loads((root / "browser.json").read_text(encoding="utf-8"))
-    p = d["python"]["nce"]
-    there = {f.name for f in (root / p["at"]).glob("*.py")} - {"demo.py", "__main__.py"}
-    assert there == set(p["files"]), there ^ set(p["files"])
-    for f in (f for v in (*d["files"].values(), d.get("modules", {}).values()) for f in v):
+    for p in d["python"].values():
+        there = {f.relative_to(root / p["at"]).as_posix() for f in (root / p["at"]).rglob("*.py")} - {"demo.py", "__main__.py"}
+        assert there == set(p["files"]), there ^ set(p["files"])
+    assert set(d["modules"].values()) == {f"js/{f.name}" for f in (root / "js").glob("*.js")}
+    for f in (f for v in d["files"].values() for f in v):
         assert (root / f).is_file(), f
 
 

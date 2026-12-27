@@ -4,9 +4,15 @@
   "python": {
     "nce": {
       "at": "nce",
-      "files": ["__init__.py", "body.py", "character.py", "engine.py", "gltf.py", "limbs.py", "living.py", "many.py", "motion.py", "moves.py", "prepared.py", "rig.py", "rise.py", "roles.py", "soul.py", "turns.py", "walk.py"]
+      "files": ["__init__.py", "body.py", "browser.py", "character.py", "engine.py", "gltf.py", "limbs.py", "living.py", "many.py", "motion.py", "moves.py", "prepared.py", "rig.py", "rise.py", "roles.py", "soul.py", "turns.py", "walk.py"]
+    },
+    "mujoco": { "at": "js/python/mujoco", "files": ["__init__.py"] },
+    "scipy": {
+      "at": "js/python/scipy",
+      "files": ["__init__.py", "interpolate.py", "sparse/__init__.py", "sparse/csgraph.py", "sparse/linalg.py", "spatial/__init__.py", "spatial/transform.py"]
     }
   },
+  "modules": { "limbs": "js/limbs.js", "physics": "js/physics.js", "sums": "js/sums.js" },
   "files": {
     "characters": ["examples/alex.glb", "examples/sam.glb"],
     "prepared": ["examples/alex.prepared.json", "examples/sam.prepared.json"],

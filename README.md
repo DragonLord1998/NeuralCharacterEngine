@@ -42,7 +42,7 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 
 ## From a web page, while it runs
 
-Everything here is also at `https://dragonlord1998.github.io/NeuralCharacterEngine/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: the characters (`examples/alex.glb`) with what the engine has to know about them ([prepared beforehand](docs/engine.md#ready-beforehand)), and the modules of Python for Pyodide. `browser.json` says what there is to load. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
+Everything here is also at `https://dragonlord1998.github.io/NeuralCharacterEngine/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: the characters (`examples/alex.glb`) with what the engine has to know about them ([prepared beforehand](docs/engine.md#ready-beforehand)), and the modules of Python for [Pyodide](https://pyodide.org) with what they need in a browser. `browser.json` says what there is to load, and [docs/browser.md](docs/browser.md) how it goes together. It is the same engine: a fall and getting up again end within 0.3 mm of where they end natively. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
 
 ## Measured
 
