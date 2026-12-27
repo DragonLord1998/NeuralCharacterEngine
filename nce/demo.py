@@ -96,11 +96,18 @@ def mesh(c):
     eyes = [c.roles.get(f"eye_{s}", 65535) for s in "lr"]
     eyes = [dict(bone=int(j), at=c.file_joints[j].tolist() if j < 65535 else [0, 0, 0]) for j in eyes]
     ahead = (c.made[c.roles["head"]].T @ [0, 0, 1]).tolist()
-    head = dict(points=len(used), faces=len(c.faces), bones=len(c.names), parts=parts, height=c.height, eyes=eyes, ahead=ahead)
+    head = dict(points=len(used), faces=len(c.faces), bones=len(c.names), parts=parts, height=c.height, eyes=eyes, ahead=ahead, hair=None)
+    hair = np.zeros(0, "<i2")
+    if c.hair:  # every second point is enough for lines
+        x = c.hair["strands"][:, ::2]
+        size = float(np.abs(x).max())
+        hair = np.round(x / size * 32767).astype("<i2")
+        bone = int(c.roles[c.hair["role"]])
+        head["hair"] = dict(count=x.shape[0], points=x.shape[1], size=size, colour=c.hair["colour"], bone=bone)
     head = json.dumps(head).encode()
     head += b" " * (-len(head) % 4)
     arrays = c.file_points[used].astype("<f4"), c.uv[used].astype("<f4"), c.weights[used].astype("<f4"), faces.reshape(-1).astype("<u4")
-    return struct.pack("<I", len(head)) + head + b"".join(a.tobytes() for a in (*arrays, c.bones[used].astype("<u2")))
+    return struct.pack("<I", len(head)) + head + b"".join(a.tobytes() for a in (*arrays, c.bones[used].astype("<u2"), hair))
 
 
 class Life:

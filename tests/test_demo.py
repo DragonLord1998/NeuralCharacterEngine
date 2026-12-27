@@ -58,7 +58,11 @@ def test_page():
     data = get("/mesh")
     n = struct.unpack("<I", data[:4])[0]
     head = json.loads(data[4 : 4 + n])
-    assert head["faces"] == len(c.faces) and len(data) == 4 + n + head["points"] * (12 + 8 + 16 + 8) + head["faces"] * 12
+    hair = head["hair"]["count"] * head["hair"]["points"] * 6
+    assert head["hair"]["count"] == len(c.hair["strands"]) and head["hair"]["bone"] == c.roles["head"]
+    assert head["faces"] == len(c.faces) and len(data) == 4 + n + head["points"] * (12 + 8 + 16 + 8) + head["faces"] * 12 + hair
+    skin = next(k for k, p in enumerate(head["parts"]) if p["picture"])
+    assert get(f"/picture/{skin}")[:3] == b"\xff\xd8\xff", "the picture of the skin is a JPEG"
 
     assert b" 403 " in Page(server.server_port, "http://somewhere.else").answer, "another web page must not reach in"
     page = Page(server.server_port)

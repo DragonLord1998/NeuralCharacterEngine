@@ -13,6 +13,7 @@ const SKIN = `
     return mat4x3(vec3(x.x, y.x, z.x), vec3(x.y, y.y, z.y), vec3(x.z, y.z, z.z), vec3(x.w, y.w, z.w));
   }
   mat4x3 moved() { return weights.x * bone(bones.x) + weights.y * bone(bones.y) + weights.z * bone(bones.z) + weights.w * bone(bones.w); }`;
+const HAIR = 5; // the place of the first of its two attributes: the character has the ones before
 const HEAD = '#version 300 es\nprecision highp float; precision highp int;\n';
 const SHADE = `
   uniform highp sampler2DShadow shadow;
@@ -56,6 +57,24 @@ const PROGRAMS = {
     }`,
   ],
   cast: [`${HEAD}${SKIN} uniform mat4 sun; void main() { gl_Position = sun * vec4(moved() * vec4(place, 1.0), 1.0); }`, `${HEAD} void main() {}`],
+  // one line for every hair. It goes along with the head like a cap: how hair falls is the work of others
+  hair: [
+    `${HEAD}${SHADE}
+    layout(location=${HAIR}) in vec3 place; layout(location=${HAIR + 1}) in vec3 along;
+    uniform highp sampler2D turns; uniform mat4 view, sun; uniform vec3 eye, light, colour; uniform float size, effort; uniform int bone, points; out vec3 c;
+    void main() {
+      vec4 x = texelFetch(turns, ivec2(0, bone), 0), y = texelFetch(turns, ivec2(1, bone), 0), z = texelFetch(turns, ivec2(2, bone), 0), p = vec4(place * size, 1.0);
+      vec3 at = vec3(dot(x, p), dot(y, p), dot(z, p)), t = normalize(vec3(dot(x.xyz, along), dot(y.xyz, along), dot(z.xyz, along)));
+      vec4 q = sun * vec4(at + light * 0.02, 1.0);
+      float day = mix(0.3, 1.0, lit(q.xyz * 0.5 + 0.5)), across = dot(t, light), glance = dot(t, normalize(light + normalize(eye - at)));
+      float down = float(gl_VertexID % points) / float(points - 1), one = fract(sin(float(gl_VertexID / points) * 12.9898) * 43758.5453);
+      vec3 own = colour * (0.7 + 0.9 * one) * mix(0.5, 1.0, min(1.0, 4.0 * down));   // no hair is quite like the next; dark at the roots
+      own = mix(own, vec3(0.11), effort);
+      c = own * (0.45 + 1.1 * day * sqrt(max(0.0, 1.0 - across * across))) + day * 0.045 * (0.4 + one) * pow(max(0.0, 1.0 - glance * glance), 40.0);
+      gl_Position = view * vec4(at, 1.0);
+    }`,
+    `${HEAD} in vec3 c; out vec4 paper; void main() { paper = vec4(pow(c, vec3(1.0 / 2.2)), 1.0); }`,
+  ],
   floor: [
     `${HEAD} layout(location=0) in vec3 place; uniform mat4 view, sun; uniform vec3 middle; out vec3 at, s;
     void main() { at = vec3(place.x * 14.0 + middle.x, 0.0, place.z * 14.0 + middle.z); vec4 q = sun * vec4(at, 1.0); s = q.xyz * 0.5 + 0.5; gl_Position = view * vec4(at, 1.0); }`,
@@ -150,6 +169,7 @@ export class Stage {
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(slot);
     if (data instanceof Uint16Array) gl.vertexAttribIPointer(slot, wide, gl.UNSIGNED_SHORT, 0, 0);
+    else if (data instanceof Int16Array) gl.vertexAttribPointer(slot, wide, gl.SHORT, true, 0, 0);
     else gl.vertexAttribPointer(slot, wide, gl.FLOAT, false, 0, 0);
   }
 
@@ -175,11 +195,35 @@ export class Stage {
     [this.places, normals(this.places, this.faces), uv, this.weights, this.bones].forEach((a, k) => this.numbers(k, a, [3, 3, 2, 4, 4][k]));
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.faces, gl.STATIC_DRAW);
+    if (head.hair) this.hair = this.lines(get(Int16Array, 3 * head.hair.count * head.hair.points), head.hair.points);
     gl.bindVertexArray(null);
     this.pictures = head.parts.map((p, k) => {
       if (p.picture) this.picture(k).catch(() => {}); // without it the part has its plain colour
       return null;
     });
+  }
+
+  /** hairs, one after the other, as lines that are drawn in one go */
+  lines(places, points) {
+    const gl = this.gl,
+      n = places.length / 3,
+      along = new Int16Array(places.length),
+      index = [];
+    for (let i = 0; i < n; i++) {
+      const last = i % points == points - 1,
+        a = 3 * (last ? i - 1 : i),
+        d = unit([0, 1, 2].map((r) => places[a + 3 + r] - places[a + r]));
+      d.forEach((v, r) => (along[3 * i + r] = 32767 * v));
+      index.push(i);
+      if (last) index.push(0xffffffff); // here ends a line
+    }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    this.numbers(HAIR, places, 3);
+    this.numbers(HAIR + 1, along, 3);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
+    return { vao, count: index.length };
   }
 
   async picture(k) {
@@ -324,6 +368,23 @@ export class Stage {
       gl.uniform3fv(u.colour, p.colour);
       gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, 4 * p.start);
     });
+    if (this.hair) {
+      const { size, colour, bone, points } = this.head.hair;
+      u = this.start('hair');
+      gl.uniformMatrix4fv(u.view, false, view);
+      gl.uniformMatrix4fv(u.sun, false, sun);
+      gl.uniform1i(u.turns, 0);
+      gl.uniform1i(u.shadow, 1);
+      gl.uniform3fv(u.eye, eye);
+      gl.uniform3fv(u.light, LIGHT);
+      gl.uniform3fv(u.colour, colour);
+      gl.uniform1f(u.size, size);
+      gl.uniform1f(u.effort, effort);
+      gl.uniform1i(u.bone, bone);
+      gl.uniform1i(u.points, points);
+      gl.bindVertexArray(this.hair.vao);
+      gl.drawElements(gl.LINE_STRIP, this.hair.count, gl.UNSIGNED_INT, 0);
+    }
     // the floor
     u = this.start('floor');
     gl.uniformMatrix4fv(u.view, false, view);
