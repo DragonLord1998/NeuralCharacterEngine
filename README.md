@@ -60,12 +60,13 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Thrown over 8 times by chance, while it gets up: legs in each other, arms in the trunk or a leg, skin under the floor, at most | 1.0, 3.8, 3.2 cm | 2.0, 3.2, 3.4 cm |
 | Movements into each other: soles from the floor | 0.3 mm under to 2.7 mm above | 0.9 mm under to 1.9 mm above |
 | and a landing foot slides at up to | 18 cm/s | 10 cm/s |
+| Any of 21 pairs of them, looking into 12 directions: no joint gets more than | 3.6 g | 3.7 g |
 | Walks close by a box: the hanging hand goes into its edge | 4 cm | 9 cm |
 | One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 4, 10, 12 ms | 3, 9, 12 ms |
 
 The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 
-`python tests/test_engine.py` takes about eight minutes; with a word behind it, such as `falls`, only that part runs.
+`python tests/test_engine.py` takes about ten minutes; with a word behind it, such as `falls`, only that part runs.
 
 Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. All of them held a push of 200 N with one step, were thrown over by 700 N and got up again; lowest point 3.5 cm under the floor.
 

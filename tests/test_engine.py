@@ -1,6 +1,6 @@
 """The physical life, in numbers. Every test says what it measured:
 
-python tests/test_engine.py              all of them, for Alex and for Sam: about eight minutes
+python tests/test_engine.py              all of them, for Alex and for Sam: about ten minutes
 python tests/test_engine.py push         only those with this word in their name
 python tests/test_engine.py push sam     and only for this one"""
 
@@ -8,6 +8,7 @@ import inspect
 import sys
 import time
 from functools import lru_cache
+from itertools import combinations
 
 import numpy as np
 from others import ALL, character
@@ -15,6 +16,8 @@ from others import ALL, character
 import nce
 from nce import Engine, moves
 from nce.body import without_sheets
+from nce.engine import FADE
+from nce.limbs import Fade
 from nce.rig import LEGS
 from nce.many import Skin, joints
 
@@ -223,6 +226,31 @@ def test_movements_flow(who="alex"):
         f"      fastest point {fast:.1f} m/s, soles {1000 * low:.1f} to {1000 * high:.1f} mm from the floor, feet on the floor slide {100 * slide:.0f} cm/s at most, while they land"
     )
     assert fast < 5 and low > -0.005 and high < 0.02 and slide < 0.2
+
+
+def test_no_jolt_between_movements(who="alex"):
+    """every movement into every later one, looking into 12 directions: the numbers a turn is written with depend on where one looks, the way
+    from one pose to the other must not"""
+    e, worst, n = fresh(who), (0.0,), round(FADE / DT)
+    known = {name: e.motion(name) for name in moves.ALL} | {"standing": None}
+    for a, b in combinations(known, 2):
+        most = []
+        for k in range(12):
+            spot, fade, P = (0.0, 0.0, 2 * np.pi * k / 12 + 0.01), Fade(e.rig), []
+            for name, t in ((a, 0.3 * k), (b, 0.0)):
+                if known[name]:
+                    known[name].begin()
+                    known[name].run(t)
+            for i in range(1, n + 1):
+                A, B = (e.pose(known[name], spot) for name in (a, b))
+                P.append(e.rig.joints(*fade.mix(A, B, i / n)) * e.rig.size)
+                for name in (a, b):
+                    if known[name]:
+                        known[name].run(DT)
+            most.append(np.linalg.norm(np.diff(P, 2, axis=0), axis=2).max() / DT**2 / 9.81)
+        worst = max(worst, (max(most), a, b))
+    print(f"      {len(known) * (len(known) - 1) // 2} pairs, no joint gets more than {worst[0]:.1f} g ({worst[1]} to {worst[2]})")
+    assert worst[0] < 8, worst
 
 
 def test_movements_with_parts_and_with_a_way(who="alex"):

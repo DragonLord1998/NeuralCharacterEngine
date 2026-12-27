@@ -6,9 +6,9 @@ elbows can only bend the way they do."""
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
-from .motion import matrices
+from .motion import matrices, same
 from .rig import ARMS, CHEST, HEAD, HIPS, LEGS, NECK, SIDE, SPINE
-from .turns import UP, bend, blend, cross, ease, length, level, quats, rot, turn_of, twist_of, unit
+from .turns import UP, bend, cross, ease, length, level, quats, rot, turn_of, twist_of, unit
 
 JOINTS = [l[:3] for l in LEGS] + [a[1:] for a in ARMS]  # hip, knee, ankle; shoulder, elbow, wrist
 REST = dict(places=(5, 3), toes=(2,), twist=(8,), shrug=(2, 3))  # what a moment has besides turns
@@ -147,7 +147,7 @@ class Fade:
     and put there, first one, then the other, and a foot that stands where it should be stays"""
 
     def __init__(self, rig):
-        self.rig, self.sign, self.first = rig, None, None
+        self.rig, self.first, self.turns, self.sign = rig, None, None, None
 
     def mix(self, A, B, u):
         """A, B: turns of all bones and place of the hips in both movements; u: how far it is, 0 to 1"""
@@ -162,21 +162,17 @@ class Fade:
         m, now = ease(u), [ease(u), ease(u)]
         if self.steps:
             now[self.first], now[1 - self.first] = ease(min(1.0, u / 0.55)), ease(max(0.0, (u - 0.45) / 0.55))
-        # trunk, head and fingers through the room, the arms as they hang on the chest
-        R = blend(R0, R1, m)
-        arms = [j for a in ARMS for j in rig.kids(a[0])]
+        # trunk, head and fingers through the room, the arms as they hang on the chest, the legs as a whole
+        n, arms = len(R0), [j for a in ARMS for j in rig.kids(a[0])]
         on = [rig.up[j] for j in arms]
-        bent = blend(R0[on].transpose(0, 2, 1) @ R0[arms], R1[on].transpose(0, 2, 1) @ R1[arms], m)
-        for j, p, B in zip(arms, on, bent):
+        go = self.between(*(np.concatenate((R, R[on].transpose(0, 2, 1) @ R[arms], M.frames(rig)[:2])) for R, M in ((R0, a), (R1, b))))
+        R = go(slice(n), m)
+        for j, p, B in zip(arms, on, go(slice(n, n + len(arms)), m)):
             R[j] = R[p] @ B
         h = h0 * (1 - m) + h1 * m
-        legs = quats(np.concatenate((a.frames(rig)[:2], b.frames(rig)[:2]))).reshape(2, 2, 4)
-        self.sign = np.sign((legs[0] * legs[1]).sum(-1)) if self.sign is None else self.sign  # chosen once, or a knee could change its way halfway
         for s, l in enumerate(LEGS):
             v = now[s]
-            q = legs[0, s] * (1 - v) + legs[1, s] * self.sign[s] * v
-            F = matrices(q)
-            feet = blend(R0[[l[2]]], R1[[l[2]]], v)[0]
+            F, feet = go([n + len(arms) + s, l[2]], v)
             place = a.places[1 + s] * (1 - v) + b.places[1 + s] * v + UP * min(0.07, 0.3 * far[s] * (far[s] > 0.02)) * np.sin(np.pi * v) ** 2
             leg = Moment(np.zeros((9, 3, 3)), np.stack([h, place, place, h, h]), [-F[:, 2]] * 4, twist=a.twist * (1 - v) + b.twist * v)
             H = h + R[HIPS] @ (rig.rest[l[0]] - rig.rest[HIPS])
@@ -185,3 +181,13 @@ class Fade:
             toes = a.toes[s] * (1 - v) + b.toes[s] * v
             R[rig.kids(l[3])] = feet @ rot(np.array([-toes, 0.0, 0.0])) if rig.bends[s] else feet
         return R, h
+
+    def between(self, A, B):
+        """-> what gives some of the turns, t of the way from A to B. Which way round each of them goes is chosen once: both movements go on
+        meanwhile, and where they are half a turn apart, the shorter way can be another one a moment later. A turn is two quaternions, q and
+        -q; the one that is closer to the moment before is the one that goes on"""
+        q = quats(np.concatenate((A, B))).reshape(2, -1, 4)
+        self.turns = q = q if self.turns is None else same(q, self.turns)
+        if self.sign is None:
+            self.sign = np.where((q[0] * q[1]).sum(-1, keepdims=True) < 0, -1.0, 1.0)
+        return lambda some, t: matrices(q[0, some] * (1 - t) + self.sign[some] * q[1, some] * t)
