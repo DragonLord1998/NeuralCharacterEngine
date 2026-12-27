@@ -299,6 +299,62 @@ def test_walks_and_is_led(who="alex"):
     assert off < 0.08 and "arrived" in names
 
 
+def test_nobody_goes_through_a_wall(who="alex"):
+    """pushed along a wall, into a corner, and from 3 m away towards a wall, 10 cm thick each, with chairs closer than the walls"""
+    e, z = fresh(who), engine(who).rig.size
+    chairs = [[x, 0.2, y, 0.3, 0.4, 0.3, 0.0] for x in (-1.6, -1.1, -0.55, 0.55, 1.1) for y in (-1.2, -0.7, 0.8, 1.3)]
+    for name, away, facing, angle, forces in (
+        ("along a wall", 0.35, np.pi / 2, 1.1, (300, 450, 600, 900)),
+        ("into a corner", 0.7, 0.0, np.pi / 4, (450, 600, 900)),
+        ("from 3 m away", 3.0, np.pi / 2, 0.0, (1300, 1500)),
+    ):
+        behind = []
+        for f in forces:
+            e.boxes([])
+            e.place(-away if name == "into a corner" else 0.0, -away, facing)
+            e.step(DT)
+            walls = [[0, 1.25, 0.05, 12, 2.5, 0.1, 0]] + [[0.05, 1.25, -3, 0.1, 2.5, 6, 0]] * (name == "into a corner")
+            e.boxes([*walls, *(np.array(chairs) + [0, 0, -away, 0, 0, 0, 0])])
+            shove(e, f, angle)
+            far = -9.0
+            for k in range(int(7 / DT)):
+                e.step(DT)
+                if e.state == "getting up" or e.state == "standing" and k > 10:
+                    break
+                far = max(
+                    far, *(float(e.rig.skin(*e.shown, slice(None, None, 3))[:, i].max()) * z for i in ((0, 2) if name == "into a corner" else (2,)))
+                )
+            behind.append(far)
+        print(f"      {name}: at most {100 * max(behind):.1f} cm behind its face, at {', '.join(map(str, forces))} N")
+        assert max(behind) < 0.05, name
+    e.boxes([])
+
+
+def test_nobody_hangs_over_things(who="alex"):
+    """thrown over a sofa and a table it slides down, and gets up from the floor"""
+    e = fresh(who)
+    sofa, table = [[0, 0.22, 0.65, 2, 0.44, 0.8, 0], [0, 0.45, 1.1, 2, 0.9, 0.15, 0]], [[0, 0.36, 0.75, 1.2, 0.72, 0.8, 0]]
+    for name, things in (("a sofa", sofa), ("a table", table)):
+        high, took = [], []
+        for f in (600, 800, 1000):
+            e.boxes([])
+            e.place(0, 0)
+            e.step(DT)
+            e.boxes(things)
+            shove(e, f, 0.0)
+            for k in range(int(9 / DT)):
+                e.step(DT)
+                if not e.living.on:
+                    break
+                hips = e.living.d.xpos[1][1]
+            assert e.up, (name, f, e.state)
+            high.append(hips * e.rig.size)
+            took.append(k * DT)
+        print(f"      {name}: hips {100 * max(high):.0f} cm above the floor when it gets up, {max(took):.1f} s after the push")
+        assert max(high) < 0.36 and max(took) < 7, name
+    e.boxes([])
+
+
 def test_boxes_in_the_way(who="alex"):
     """grazed, it goes past; straight ahead, it stops in front and says so; with the corners given, it goes round"""
     e, c = fresh(who), character(who)

@@ -15,6 +15,7 @@ TICK = 1 / 60  # worked out this often, in between it is interpolated
 FAST, HARD, SPIN = 1.25, 5.0, 2.4  # the fastest walk m/s, how quickly it changes m/s2, how fast it turns rad/s
 LEAN = (0.38, 0.24, 0.26)  # most leaning forwards, backwards, sideways, radians
 ROOM = 0.24  # metres between the middle of the body and the things around it
+AIR = 0.02  # metres between somebody who stands and the things around
 LOW, HIGH = 0.12, 1.75  # metres: things that end below or begin above this are not in the way
 
 
@@ -66,6 +67,7 @@ class Walk:
         # tip of the toes and heel, from the ball of the foot, in the axes of the foot
         self.ends = [[rig.stand[l[2]].T @ (end(k, w) - J[l[3]] - UP * h) for w, h in ((1, 0.008), (-1, 0.004))] for k, l in enumerate(LEGS)]
         self.sole0 = [rig.stand[l[2]] for l in LEGS]
+        self.outline = np.stack([level(v[(v @ [np.sin(a), 0.0, np.cos(a)]).argmax()]) for a in np.arange(24) * np.pi / 12])  # seen from above
         # how thick the body is at every height, so that arms keep clear of it
         v = v[np.isin(rig.main, [HIPS, SPINE, CHEST, LEGS[0][0], LEGS[1][0]])]
         self.tall = np.arange(0.45, 1.5, 0.03)
@@ -129,6 +131,22 @@ class Walk:
                 else:
                     v += dv * (1 if v > 0 else -1)
                 p[0], p[2] = x + c * u + k * v, z - k * u + c * v
+        return p
+
+    def room_for(self, p, psi):
+        """the closest place to stand in where neither shoulders nor hands are in the things around"""
+        P, p = p + self.outline @ yaw(psi).T, p.copy()
+        for _ in range(2):  # out of one thing may be into another one: a corner
+            for x, y, z, w, h, d, turn in self.things:
+                if y + h / 2 < LOW or y - h / 2 > HIGH:
+                    continue
+                c, k = np.cos(turn), np.sin(turn)
+                u, v = c * (P[:, 0] - x) - k * (P[:, 2] - z), k * (P[:, 0] - x) + c * (P[:, 2] - z)
+                out = [w / 2 + AIR - u.min(), -w / 2 - AIR - u.max(), d / 2 + AIR - v.min(), -d / 2 - AIR - v.max()]  # to its four sides
+                if out[0] > 0 > out[1] and out[2] > 0 > out[3]:
+                    i = int(np.argmin(np.abs(out)))
+                    move = (np.array([c, 0.0, -k]) if i < 2 else np.array([k, 0.0, c])) * out[i]
+                    P, p = P + move, p + move
         return p
 
     def ahead(self):
@@ -268,7 +286,7 @@ class Walk:
                     way = self.allowed(self.p + way) - self.p
             elif self.stay is None and self.pace < 0.3 and self.free > 0.05 and k is not None:
                 a = F[k]["yaw"]
-                self.stay = (F[k]["at"] - yaw(a) @ self.home[k], self.psi + wrap(a - self.psi), k)
+                self.stay = (self.room_for(F[k]["at"] - yaw(a) @ self.home[k], a), self.psi + wrap(a - self.psi), k)
             if self.stay:
                 way = self.stay[0] - self.p
                 going = length(way) > 0.0005

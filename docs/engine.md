@@ -39,7 +39,7 @@ Metres, seconds, radians, newtons. **y** is up, the character begins at 0, 0 and
 | `walk(to, facing=None)` | to a point (x, z) on the floor, or along several |
 | `look(at)` | a place in the room, or `None` |
 | `touch(bone, point)` | a light touch: it looks there, and what is touched gives way a little |
-| `boxes(rows)` | what stands around: x, y, z of the middle, width, height, depth, angle. It falls against them, does not walk into them, and gets up beside them. It looks for no way round them: give `walk` the corners of the way |
+| `boxes(rows)` | what stands around: x, y, z of the middle, width, height, depth, angle. It falls against them, slides down from what it falls onto, does not walk into them, and gets up beside them. It looks for no way round them: give `walk` the corners of the way |
 | `place(x, z, facing)` | stands there at once |
 
 While it is off balance, on the floor or getting up, `play` and `walk` wait until it stands. A walk that is disturbed ends with `interrupted`; ask again if it still matters. `arrived` has the detail `short`: how many metres are missing, if a box was in the way.

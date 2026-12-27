@@ -33,6 +33,14 @@ QUICK = 5.0  # radians a second: no faster arms and legs are drawn in during a f
 SHOVE = 0.15  # seconds the shortest touch lasts
 FIRST = 5.0  # left alone and slow, bringing the weight back over the feet counts this many times as much, before the usual pose
 SAFE = 0.035  # metres from the edge of the feet to where the weight should be
+LOOK = 24  # steps of the physics from one look at the things around to the next
+SOON, REACH = 0.15, 1.2  # what can be reached so many seconds later counts as well; metres further away nothing matters
+WALL, BEFORE = 1.5, 0.5  # metres: what is higher is a wall, and is taken before furniture that is so much closer
+SOLID = 0.5  # metres that a wall is thick for somebody who is thrown against it
+HANGS, KNEELS = 0.36, 0.12  # metres: somebody whose hips or chest are still higher lies on something, unless the knees are down on the floor
+BESIDE = 0.25  # metres from a thing to the middle of somebody who lies beside it
+DRAWN, LIFTED = 1.0, 4.0  # metres a second at which they slide off it; m/s2 that make them lighter while they do
+SLIDES, STUCK = 3.0, 0.3  # seconds that this may take; after so many without coming away it goes to another side
 QUIET = 0.30  # seconds of standing still until the balance is found again; walk.py then puts the feet side by side
 
 
@@ -75,11 +83,45 @@ def around(things, p, near=2.2, most=BOXES):
     return sorted((b for b in things if far(b) < near), key=far)[:most]
 
 
+def in_reach(things, P, speed, sides):
+    """What a body can bump into next: the closest things, and walls before furniture. P: where its parts are, points x 3; speed: metres a
+    second. A thin wall would let somebody through who hits it hard, as whatever is deeper in it than half its width comes out on the other
+    side. So it is made thicker behind, away from the body. sides: {number of a thing: axis, side on which the body is}, kept from one look
+    to the next, until a part of the body has gone round to the other side"""
+    if not len(things):
+        return []
+    c, s, half = np.cos(things[:, 6:]), np.sin(things[:, 6:]), things[:, None, 3:6] / 2
+    x, y, z = (np.concatenate((P, P + speed * SOON))[:, k] - things[:, k : k + 1] for k in range(3))
+    own = np.stack((c * x - s * z, y, s * x + c * z), 2)  # things x points x 3, in the axes of each thing
+    off = abs(own) - half
+    far = np.sqrt((np.maximum(off, 0.0) ** 2).sum(2)).min(1)
+    out = []
+    for i in np.argsort(far - BEFORE * (things[:, 4] > WALL), kind="stable")[:BOXES]:
+        if far[i] > REACH:
+            continue
+        row, q, o = things[i].copy(), own[i, : len(P)], off[i, : len(P)]
+        if i in sides:
+            axis, side = sides[i]
+            if ((q[:, axis] * side < 0) & (np.delete(o, axis, 1) > 0).any(1)).any():
+                del sides[i]
+        else:
+            axis = int(o.min(0).argmax())
+            side = np.sign(q[0, axis])
+            if o[:, axis].min() > -half[i, 0, axis] and (q[:, axis] * side > 0).all():
+                sides[i] = axis, side
+        if i in sides and row[3 + axis] < SOLID:
+            back = 0.5 * side * (row[3 + axis] - SOLID)
+            row[:3] += ((c[i, 0] * back, 0.0, -s[i, 0] * back), (0.0, back, 0.0), (s[i, 0] * back, 0.0, c[i, 0] * back))[axis]
+            row[3 + axis] = SOLID
+        out.append(row)
+    return out
+
+
 class Living:
     def __init__(self, body):
         self.B, rig = body, body.rig
         self.rig, self.C = rig, Balance(body)
-        self.on, self.grip, self.gives, self.hits, self.things = False, None, False, {}, ()
+        self.on, self.grip, self.gives, self.hits, self.things = False, None, False, {}, np.zeros((0, 7))
         self.floor, self.rests, self.broken, self.hit = False, 0.0, False, 0.0
         d, self.m = body.data, body.model
         self.d = d
@@ -166,7 +208,14 @@ class Living:
         self.way, self.own = vectors(self.usual @ self.own0.transpose(0, 2, 1)), None
         self.spare = self.gone = self.rests = self.hit = 0.0
         self.floor = self.broken = False
-        self.B.surround(around(self.things, d.xpos[1]))
+        self.slid, self.stuck, self.side, self.tried = 0.0, 0.0, None, {}  # when it has to come off something it hangs over
+        self.sides = {}
+        self.look_around()
+
+    def look_around(self):
+        """somebody who stumbles on or slides comes to other things than those that were near at first"""
+        d = self.d
+        self.B.surround(in_reach(self.things, d.xpos[1:], d.qvel[:3], self.sides))
 
     def push(self, part, at, force):
         """a hand: which part, where on it (in its axes), how hard (N, in the room). None: let go"""
@@ -456,6 +505,44 @@ class Living:
         return self.d.xpos[FEET[1 - s] + 1]
 
     # ---- when it was too much ----
+    def off(self, dt):
+        """nobody stays hanging over a table or a chair: they slide down to where the floor is free. -> whether that is still going on"""
+        d, chest = self.d, PART["chest"] + 1
+        d.xfrc_applied[:] = 0
+        knees = d.xpos[[k + 1 for k in KNEES]]
+        if self.slid > SLIDES or max(d.xpos[1][1], d.xpos[chest][1] - 0.15) < HANGS or knees[:, 1].max() < KNEELS:
+            return False
+        v = d.qvel[:3]
+        self.slid += dt
+        self.stuck = self.stuck + dt if self.side is not None and np.hypot(v[0], v[2]) < 0.2 else 0.0
+        if self.side is None or self.stuck > STUCK:
+            self.side, self.stuck = self.way_off(level(knees.mean(0) - d.xpos[1])), 0.0
+        pull = 12 * (DRAWN * self.side - v)
+        pull *= min(1.0, 9.0 / max(np.linalg.norm(pull), 1e-6))
+        pull[1] = LIFTED
+        for k, share in ((1, 0.4), (chest, 0.4), (PART["head"] + 1, 0.2)):  # the chin must not stay behind an edge
+            d.xfrc_applied[k, :3] = share * self.B.total * pull
+        return True
+
+    def way_off(self, legs):
+        """the direction in which the floor is free soonest, rather to the side on which the legs are, and another one each time"""
+        at, best = level(self.d.xpos[1]), None
+        for i, a in enumerate(np.arange(16) * np.pi / 8):
+            u = np.array([np.sin(a), 0.0, np.cos(a)])
+            P = at + np.arange(0.1, 1.6, 0.1)[:, None] * u
+            free = np.ones(len(P), bool)
+            for x, y, z, w, h, t, turn in self.things:
+                if y + h / 2 > 0.1 and y - h / 2 < 1.0:
+                    c, s = np.cos(turn), np.sin(turn)
+                    q, r = P[:, 0] - x, P[:, 2] - z
+                    free &= (abs(c * q - s * r) > w / 2 + BESIDE) | (abs(s * q + c * r) > t / 2 + BESIDE)
+            far = 0.1 * free.argmax() if free.any() else 3.0
+            cost = far - 0.5 * float(u @ legs) + 3.0 * self.tried.get(i, 0)
+            if best is None or cost < best[0]:
+                best = cost, i, u
+        self.tried[best[1]] = self.tried.get(best[1], 0) + 1
+        return best[2]
+
     def lost(self):
         """too far gone to catch it"""
         d = self.d
@@ -475,6 +562,8 @@ class Living:
         want = 0.5 * np.sqrt(soft) * dq[6:]
         want *= np.repeat(np.minimum(1.0, QUICK / np.maximum(np.linalg.norm(want.reshape(-1, 3), axis=1), 1e-9)), 3)
         d.qfrc_applied[6:] = self.C.solve([(np.ones(n - 6), np.eye(n)[6:], 2.0 * np.sqrt(soft) * (want - turn))], (0, 0))
+        if self.t > 0.6 and not self.hits and self.off(dt):
+            self.t, self.calm = 0.6, 0.0  # still falling
         if self.t > 0.6 and (self.calm > 0.4 or self.t > 2.4) and not self.hits:
             self.floor = True
         slow = np.linalg.norm(d.qvel[:3]) < 0.10 and np.abs(turn).max() < 1.0
@@ -483,6 +572,8 @@ class Living:
     def step(self):
         """one step of the physics"""
         d, m = self.d, self.m
+        if self.k % LOOK == 0 and len(self.things):
+            self.look_around()
         if self.k % EVERY == 0:
             self.hands()
             if self.phase != FALL and self.lost():
@@ -504,6 +595,8 @@ class Living:
             mujoco.mj_resetData(self.m, self.d)
             self.d.qpos[:] = keep
             mujoco.mj_forward(self.m, self.d)
+            self.look_around()
+            self.spare, self.broken = 0.0, self.phase != FALL  # whoever falls goes on falling, from rest
         self.gone += dt
         if self.phase == STAND and self.calm > QUIET:
             self.rests += dt
