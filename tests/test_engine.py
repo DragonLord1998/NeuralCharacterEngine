@@ -18,11 +18,11 @@ DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
 
 @lru_cache
-def engine(name="alex"):
+def engine(name="sam"):
     return Engine(character(name))
 
 
-def fresh(name="alex"):
+def fresh(name="sam"):
     """a character that stands in the middle of an empty room; made only once, because weighing it takes a second"""
     e = engine(name)
     e.boxes([])
@@ -64,7 +64,7 @@ def test_weight():
 
 def test_weight_of_an_open_skin():
     """a skin with holes has no volume of its own; the weight is still about right, and the engine says that it is a guess"""
-    c = character("alex")
+    c = character("sam")
     e = Engine(c)
     middle = c.points[c.faces].mean(1)
     holes = (middle[:, 1] > c.height - 0.12) | (middle[:, 1] < 0.02)
@@ -75,7 +75,7 @@ def test_weight_of_an_open_skin():
 
 
 def test_stands_still():
-    c = character("alex")
+    c = character("sam")
     e, feet, P = Engine(c), [c.roles["foot_l"], c.roles["foot_r"]], []
     for _ in range(int(20 / DT)):
         P.append(e.step(DT)[1][[*feet, c.roles["head"]]])
@@ -136,7 +136,7 @@ def test_other_characters():
 
 def test_movements_flow():
     """from one movement into the next: no jump, feet on the floor, and a foot that stands stays there"""
-    e, c = fresh(), character("alex")
+    e, c = fresh(), character("sam")
     last, under, fast, low, high, slide = None, (), 0.0, 9.0, -9.0, 0.0
     main = c.main()
     feet = [np.flatnonzero(np.isin(main, [j for j in range(len(c.names)) if e.rig.own[j] in e.rig.kids(l[2])]))[::15] for l in LEGS]
@@ -186,7 +186,7 @@ def test_movements_with_parts_and_with_a_way():
 
 
 def test_walks_and_is_led():
-    e, c = fresh(), character("alex")
+    e, c = fresh(), character("sam")
     e.boxes([[1.0, 0.4, 0.0, 0.5, 0.8, 0.5, 0.0]])
     e.walk([[0.0, 1.2], [1.4, 1.2]], 1.0)
     names, low, _ = go(e, 15, until=("arrived",))
@@ -205,7 +205,7 @@ def test_walks_and_is_led():
 
 def test_boxes_in_the_way():
     """grazed, it goes past; straight ahead, it stops in front and says so; with the corners given, it goes round"""
-    e, c = fresh(), character("alex")
+    e, c = fresh(), character("sam")
     ways = (
         ("at the edge", [0.5, 0.4, 1.2, 0.6, 0.8, 0.5, 0.0], [[0.0, 2.4]], 0.05),
         ("straight ahead", [0.0, 0.4, 1.2, 0.8, 0.8, 0.5, 0.0], [[0.0, 2.4]], None),
@@ -231,7 +231,7 @@ def test_boxes_in_the_way():
 
 
 def test_gaze_effort_and_breath():
-    e, c = fresh(), character("alex")
+    e, c = fresh(), character("sam")
     go(e, 1)
     head = c.roles["head"]
     e.look([1.0, c.height, 1.0])
@@ -251,7 +251,7 @@ def test_gaze_effort_and_breath():
 def test_rude_treatment():
     """everything at once, by chance: nothing breaks, and in the end it stands again"""
     dice = np.random.default_rng(5)
-    e, c, low = fresh(), character("alex"), 9.0
+    e, c, low = fresh(), character("sam"), 9.0
     e.boxes([[1.3, 0.4, 0.0, 0.8, 0.8, 1.2, 0.3]])
     for k in range(int(20 / DT)):
         if k % 23 == 0:

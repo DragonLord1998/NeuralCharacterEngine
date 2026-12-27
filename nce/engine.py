@@ -1,6 +1,6 @@
 """The engine: a character that stands, moves, is pushed, catches itself, falls, gets up, walks, and looks at things.
 
-    engine = Engine(nce.load("examples/alex.glb"))
+    engine = Engine(nce.load("examples/sam.glb"))
     engine.play("wave")
     engine.push("chest", force=[0, 0, 300])
     engine.step(1 / 60)

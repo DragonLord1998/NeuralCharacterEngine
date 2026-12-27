@@ -1,7 +1,7 @@
 """A few movements made of rules, for any character: nothing recorded, nothing learned. They are here so that one can see how movements
 flow into each other; better ones come from NeuralMotion or from your own .motion.json files.
 
-    python -m nce.moves examples/alex.glb examples/moves      writes them as files"""
+    python -m nce.moves examples/sam.glb examples/moves      writes them as files"""
 
 import sys
 from pathlib import Path

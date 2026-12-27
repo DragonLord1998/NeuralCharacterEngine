@@ -10,7 +10,7 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 git clone https://github.com/DragonLord1998/NeuralCharacterEngine
 cd NeuralCharacterEngine
 pip install .
-python -m nce.demo examples/alex.glb
+python -m nce.demo examples/sam.glb
 ```
 
 A page opens. Tap the body to push it, drag it to pull, take a hand to lead it, tap the floor to walk there. The arrow keys push as well, once the picture has been clicked. Your own `.glb` works in the same way, and `.motion.json` files named after it appear among the movements.
@@ -21,7 +21,7 @@ In a program of your own:
 import nce
 from nce import Engine
 
-engine = Engine(nce.load("examples/alex.glb"))   # or your own: Mixamo, Unreal, Rigify and VRM names are known
+engine = Engine(nce.load("examples/sam.glb"))   # or your own: Mixamo, Unreal, Rigify and VRM names are known
 engine.play("squat")
 engine.push("chest", force=[0, 0, 300])          # newtons
 engine.step(1 / 60)
@@ -42,13 +42,13 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 
 ## Measured
 
-By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. Alex is 1.66 m tall.
+By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. Sam is 1.66 m tall.
 
 | | |
 | --- | --- |
-| Weight of Alex | 52.4 kg, from the volume of a closed skin at 985 kg/m³. With holes cut into the skin: 49.7 kg, and `engine.closed` is false |
+| Weight of Sam | 52.4 kg, from the volume of a closed skin at 985 kg/m³. With holes cut into the skin: 49.7 kg, and `engine.closed` is false |
 | Stands for 20 s | feet move 0.0 mm. By its own strength in the physics, held by a hand that does not pull: feet 1.3 mm, head 8 mm |
-| Pushed at the chest for 0.15 s, 8 directions each | 150 N: 8 of 8 held. 300 N: 7 of 8. 450 N: 2 of 8. (For somebody of 60 kg; Alex gets less by the weight.) The others fell |
+| Pushed at the chest for 0.15 s, 8 directions each | 150 N: 8 of 8 held. 300 N: 7 of 8. 450 N: 2 of 8. (For somebody of 60 kg; Sam gets less by the weight.) The others fell |
 | Thrown over to 4 sides (700 N) | stands again after 7 to 8 s, every time |
 | Lowest point of the skin | 1.5 cm under the floor when pushed, 2.8 cm when it lands, 2.3 cm while it gets up; 3.6 cm in 40 s of random rough treatment |
 | Arms and legs in each other or in the trunk | at most 0.4 cm in these falls, 2.2 cm while getting up. Thighs against the trunk are not counted, see below |
@@ -59,7 +59,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 
 `python tests/test_engine.py` takes 2 to 4 minutes; with a word behind it, such as `falls`, only that part runs.
 
-The other characters of the tests are made out of Alex: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. No character of another maker has been tried yet.
+The other characters of the tests are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. No character of another maker has been tried yet.
 
 ## Still open
 
@@ -87,7 +87,7 @@ Seven repos that fit together. Each one is meant to work alone, and all of them 
 
 ## Characters
 
-`examples/alex.glb` is an average adult in a short suit, free for any use (CC0). `examples/make_alex.py` makes it from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), which is CC0 too. No other character data belongs in this repo.
+`examples/sam.glb` is an average adult in a short suit, free for any use (CC0). `examples/make_sam.py` makes it from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), which is CC0 too. No other character data belongs in this repo.
 
 The six movements in `examples/moves` are made of rules by `nce/moves.py` and are free for any use as well (CC0).
 

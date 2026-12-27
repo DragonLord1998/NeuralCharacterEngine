@@ -30,7 +30,7 @@ An ordinary glTF 2.0 file with a skinned mesh. Nothing special is required: the 
 
 The skin should be closed, because the weight of each part of the body is taken from it.
 
-`examples/alex.glb` is the free example character of the series: an average adult in a short suit, made by `examples/make_alex.py` from the CC0 body data of [MakeHuman](https://github.com/makehumancommunity/makehuman). It is CC0 as well.
+`examples/sam.glb` is the free example character of the series: an average adult in a short suit, made by `examples/make_sam.py` from the CC0 body data of [MakeHuman](https://github.com/makehumancommunity/makehuman). It is CC0 as well.
 
 ## Movements: `.motion.json`
 

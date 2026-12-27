@@ -8,11 +8,11 @@ import nce
 from nce import roles
 from nce.motion import Motion, matrices
 
-ALEX = Path(__file__).resolve().parents[1] / "examples" / "alex.glb"
+SAM = Path(__file__).resolve().parents[1] / "examples" / "sam.glb"
 
 
 def test_common_pose():
-    c = nce.load(ALEX)
+    c = nce.load(SAM)
     at = lambda r: c.joints[c.roles[r]]
     for s, way in (("l", 1), ("r", -1)):
         arm = at(f"hand_{s}") - at(f"upper_arm_{s}")
@@ -51,14 +51,14 @@ def test_names_of_other_rigs():
 
 def test_turned_and_in_centimetres():
     """the same character, looking the other way and a hundred times as large, is the same in the common pose"""
-    c = nce.load(ALEX)
+    c = nce.load(SAM)
     turn = np.diag([-1.0, 1.0, -1.0])
     d = nce.Character(c.names, list(c.parent), c.file_joints @ turn.T * 100, c.file_points @ turn.T * 100, c.faces, c.bones, c.weights)
     assert np.abs(d.points - c.points).max() < 1e-6 and np.abs(d.joints - c.joints).max() < 1e-6
 
 
 def test_motion_file():
-    c = nce.load(ALEX)
+    c = nce.load(SAM)
     n, bones = 30, ["hips", "chest", "forearm_l"]
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     turns = np.zeros((n, 3, 4))

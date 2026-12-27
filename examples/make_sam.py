@@ -1,8 +1,8 @@
-"""Makes the free example character "Alex" from the body data of MakeHuman, which is CC0 (https://github.com/makehumancommunity/makehuman, LICENSE.ASSETS.md).
+"""Makes the free example character "Sam" from the body data of MakeHuman, which is CC0 (https://github.com/makehumancommunity/makehuman, LICENSE.ASSETS.md).
 
-    python examples/make_alex.py [folder for the downloads]
+    python examples/make_sam.py [folder for the downloads]
 
-Alex is an average adult, halfway between the six young adults of MakeHuman, and wears a short suit that is part of the model.
+Sam is an average adult, halfway between the six young adults of MakeHuman, and wears a short suit that is part of the model.
 163 bones become 54: the ones a character needs, with fingers and eyes."""
 
 import json
@@ -168,21 +168,21 @@ def main(folder):
     a["JOINTS_0"] = g.add(w4[corner[:, 1]].astype(np.uint8), target=34962)
     a["WEIGHTS_0"] = g.add(s4[corner[:, 1]].astype(np.uint16), normalized=True, target=34962)
     mesh = dict(
-        name="alex",
+        name="sam",
         primitives=[
             dict(attributes=a, indices=g.add(t.astype(np.uint16 if len(p) < 65536 else np.uint32).ravel(), target=34963), material=k)
             for k, t in enumerate(parts)
         ],
     )
     look = [dict(name=n, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=r)) for n, c, r in LOOK]
-    out = Path(__file__).with_name("alex.glb")
+    out = Path(__file__).with_name("sam.glb")
     roles = {n: n for n in names if n != "belly"}
     g.save(
         out,
-        asset=dict(version="2.0", generator="make_alex.py", copyright="CC0 1.0, made from the body data of MakeHuman"),
+        asset=dict(version="2.0", generator="make_sam.py", copyright="CC0 1.0, made from the body data of MakeHuman"),
         scene=0,
         scenes=[dict(nodes=[0, len(names)])],
-        nodes=[*nodes, dict(name="alex", mesh=0, skin=0)],
+        nodes=[*nodes, dict(name="sam", mesh=0, skin=0)],
         meshes=[mesh],
         materials=look,
         skins=[dict(joints=list(range(len(names))), inverseBindMatrices=g.add(bind.reshape(-1, 16)), skeleton=0)],
