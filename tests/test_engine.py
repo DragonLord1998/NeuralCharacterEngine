@@ -20,6 +20,7 @@ from nce.engine import FADE
 from nce.limbs import Fade
 from nce.rig import LEGS
 from nce.many import Skin, joints
+from nce.rise import Up
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
@@ -177,12 +178,16 @@ def test_lies_as_long_on_a_slow_computer(who="alex"):
                 e.step(1 / fps)
                 if e.up:
                     break
-            waits.append(0.0)
-            while e.state != "getting up" and waits[-1] < 20:
-                t = time.process_time()  # other programs may be running
-                e.step(1 / fps)
-                long.append(1000 * (time.process_time() - t))
-                waits[-1] += 1 / fps
+            took = []
+            for _ in range(3):  # the same three times over: other programs slow down now this step, now that one
+                e.up, e.state, steps = Up(e.routes, *e.up.lies, e.things), "lying", []
+                while e.state != "getting up" and len(steps) < 20 * fps:
+                    t = time.process_time()
+                    e.step(1 / fps)
+                    steps.append(1000 * (time.process_time() - t))
+                took.append(steps)
+            waits.append(len(steps) / fps)
+            long.append(np.min(took, axis=0).max())
         print(f"      {fps} steps a second: lies there {min(waits):.1f} to {max(waits):.1f} s, longest step {max(long):.0f} ms of one processor")
         assert 1.5 < min(waits) and max(waits) < 4 and max(long) < 40
     e.boxes([])
