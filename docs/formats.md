@@ -30,7 +30,41 @@ An ordinary glTF 2.0 file with a skinned mesh. Nothing special is required: the 
 
 The skin should be closed, because the weight of each part of the body is taken from it.
 
-`examples/sam.glb` is the free example character of the series: an average adult in a short suit, made by `examples/make_sam.py` from the CC0 body data of [MakeHuman](https://github.com/makehumancommunity/makehuman). It is CC0 as well.
+### Hair
+
+Optional, beside `roles` in `extras.neural_character`. A file without it has no hair.
+
+```json
+"hair": { "strands": 29, "count": 14000, "points": 24, "size": 2.0,
+          "guides": 30, "guide_points": 16, "led_by": 31, "share": 32,
+          "colour": [0.0165, 0.0126, 0.0108], "stiffness": 0.3, "role": "head" }
+```
+
+`strands`, `guides`, `led_by` and `share` are numbers of accessors of the file.
+
+| Field | Meaning |
+| --- | --- |
+| `strands` | every hair: `count` × `points` × 3, root first, as normalised 16-bit integers. Times `size` they are metres |
+| `guides` | the few hairs that are moved: guides × `guide_points` × 3 floats, metres, root first |
+| `led_by` | for every strand the numbers of the 3 guides it follows |
+| `share` | how much each of these 3 counts, normalised 16-bit integers; together 1 |
+| `colour` | red, green, blue as light (linear, not as in a picture) |
+| `stiffness` | 0 hangs like silk, 1 keeps its shape |
+| `role` | the bone it grows on |
+
+Strands and guides are in the pose of the file, like the points of the skin. First they go along with the bone they grow on. What the guides do beyond that, the strands follow, each point at the same part of its length:
+
+    strand point = its rest place + sum over the 3 guides of share × (guide now - guide at rest)
+
+`nce.load(path).hair` is a dictionary with the same names, `strands` in metres, everything facing +z; or `None`. The engine itself does not move hair.
+
+### Marks on the skin
+
+Optional: the vertex attribute `_MARKS`, 4 unsigned bytes, normalised to 0 to 1. They tell a shader what lies at a point of the skin: **lip**, **nail**, **moist** (the inside of the mouth), and a fourth that is always 0 for now. If one part of the mesh has it, all have it.
+
+### The example characters
+
+`examples/alex.glb` is the main character of the series: an adult in a short suit, with hair and marks, by DragonLord1998, CC BY 4.0. `examples/sam.glb` is the second one: an average adult in a short suit, without hair, made by `examples/make_sam.py` from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0. Who made what is in [examples/CREDITS.md](../examples/CREDITS.md).
 
 ## Movements: `.motion.json`
 

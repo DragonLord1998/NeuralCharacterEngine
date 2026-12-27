@@ -1,8 +1,10 @@
 """The physical life, in numbers. Every test says what it measured:
 
-python tests/test_engine.py          all of them, two to four minutes
-python tests/test_engine.py push     only those with this word in their name"""
+python tests/test_engine.py              all of them, for Alex and for Sam: about five minutes
+python tests/test_engine.py push         only those with this word in their name
+python tests/test_engine.py push sam     and only for this one"""
 
+import inspect
 import sys
 import time
 from functools import lru_cache
@@ -12,17 +14,18 @@ from others import ALL, character
 
 import nce
 from nce import Engine, moves
+from nce.body import without_sheets
 from nce.rig import LEGS
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
 
 @lru_cache
-def engine(name="sam"):
+def engine(name):
     return Engine(character(name))
 
 
-def fresh(name="sam"):
+def fresh(name):
     """a character that stands in the middle of an empty room; made only once, because weighing it takes a second"""
     e = engine(name)
     e.boxes([])
@@ -57,8 +60,10 @@ def shove(e, newtons, angle):
 def test_weight():
     for name in ALL:
         e = fresh(name)
-        bmi = e.weight / e.character.height**2
-        assert e.closed and 16 < bmi < 36, (name, e.weight)
+        v, f = without_sheets(e.character.points, e.character.faces)
+        a, b, c = (v[f[:, k]] for k in range(3))
+        exact = 985 * float(np.einsum("ni,ni->", a, np.cross(b, c))) / 6
+        assert e.closed and abs(e.weight / exact - 1) < 0.01 and 15 < e.weight / e.character.height**2 < 36, (name, e.weight, exact)
         print(f"      {name}: {e.character.height:.2f} m, {e.weight:.1f} kg, {len(e.character.names)} bones, skin closed")
 
 
@@ -74,8 +79,8 @@ def test_weight_of_an_open_skin():
     assert e.closed and not f.closed and abs(f.weight / e.weight - 1) < 0.08
 
 
-def test_stands_still():
-    c = character("sam")
+def test_stands_still(who="alex"):
+    c = character(who)
     e, feet, P = Engine(c), [c.roles["foot_l"], c.roles["foot_r"]], []
     for _ in range(int(20 / DT)):
         P.append(e.step(DT)[1][[*feet, c.roles["head"]]])
@@ -90,9 +95,9 @@ def test_stands_still():
     assert drift < 1e-6 and sway < 0.08 and slip < 0.004 and lean < 0.03 and e.state == "balancing"
 
 
-def test_pushes():
+def test_pushes(who="alex"):
     """8 directions, 3 strengths"""
-    e, held, low, deep = fresh(), {}, 9.0, 0.0
+    e, held, low, deep = fresh(who), {}, 9.0, 0.0
     for newtons in (150, 300, 450):
         for k in range(8):
             e.place(0, 0)
@@ -106,8 +111,8 @@ def test_pushes():
     assert sum(held[150]) == 8 and sum(held[300]) >= 5 and low > -0.04 and deep < 0.03
 
 
-def test_falls_and_gets_up():
-    e = fresh()
+def test_falls_and_gets_up(who="alex"):
+    e = fresh(who)
     for k, name in enumerate(("ahead", "to the left", "back", "to the right")):
         e.time = 0.0
         e.place(0, 0)
@@ -124,7 +129,7 @@ def test_falls_and_gets_up():
 
 def test_other_characters():
     """held, thrown over, up again: whatever the size, the weight and the bones are"""
-    for name in ALL[1:]:
+    for name in ALL[2:]:
         e = fresh(name)
         shove(e, 200, 0.8)
         held, low, _ = go(e, 15, until=("standing", "falling"), every=8)
@@ -134,9 +139,9 @@ def test_other_characters():
         assert "balanced" in held and "falling" in fell and "standing" in fell and min(low, low2) > -0.08, (name, held, fell)
 
 
-def test_movements_flow():
+def test_movements_flow(who="alex"):
     """from one movement into the next: no jump, feet on the floor, and a foot that stands stays there"""
-    e, c = fresh(), character("sam")
+    e, c = fresh(who), character(who)
     last, under, fast, low, high, slide = None, (), 0.0, 9.0, -9.0, 0.0
     main = c.main()
     feet = [np.flatnonzero(np.isin(main, [j for j in range(len(c.names)) if e.rig.own[j] in e.rig.kids(l[2])]))[::15] for l in LEGS]
@@ -162,9 +167,9 @@ def test_movements_flow():
     assert fast < 5 and low > -0.005 and high < 0.02 and slide < 0.2
 
 
-def test_movements_with_parts_and_with_a_way():
+def test_movements_with_parts_and_with_a_way(who="alex"):
     """a movement that stays (sitting, say) goes on until it is asked for something else, and then out of it; one that travels ends where it went"""
-    e = fresh()
+    e = fresh(who)
     low = moves.make(e.rig, "squat")
     low.loop, low.parts = False, {"in": [0, 39], "loop": [39, 48], "out": [48, len(low.hips)]}
     e.play(low)
@@ -185,8 +190,8 @@ def test_movements_with_parts_and_with_a_way():
     assert "done" in names and abs(x) < 0.1 and abs(z - 1.2) < 0.05 and abs(e.places[e.character.roles["head"]][2] - z) < 0.15
 
 
-def test_walks_and_is_led():
-    e, c = fresh(), character("sam")
+def test_walks_and_is_led(who="alex"):
+    e, c = fresh(who), character(who)
     e.boxes([[1.0, 0.4, 0.0, 0.5, 0.8, 0.5, 0.0]])
     e.walk([[0.0, 1.2], [1.4, 1.2]], 1.0)
     names, low, _ = go(e, 15, until=("arrived",))
@@ -203,9 +208,9 @@ def test_walks_and_is_led():
     assert off < 0.08 and "arrived" in names
 
 
-def test_boxes_in_the_way():
+def test_boxes_in_the_way(who="alex"):
     """grazed, it goes past; straight ahead, it stops in front and says so; with the corners given, it goes round"""
-    e, c = fresh(), character("sam")
+    e, c = fresh(who), character(who)
     ways = (
         ("at the edge", [0.5, 0.4, 1.2, 0.6, 0.8, 0.5, 0.0], [[0.0, 2.4]], 0.05),
         ("straight ahead", [0.0, 0.4, 1.2, 0.8, 0.8, 0.5, 0.0], [[0.0, 2.4]], None),
@@ -230,8 +235,8 @@ def test_boxes_in_the_way():
     e.boxes([])
 
 
-def test_gaze_effort_and_breath():
-    e, c = fresh(), character("sam")
+def test_gaze_effort_and_breath(who="alex"):
+    e, c = fresh(who), character(who)
     go(e, 1)
     head = c.roles["head"]
     e.look([1.0, c.height, 1.0])
@@ -248,10 +253,10 @@ def test_gaze_effort_and_breath():
     assert 25 < turned < 46 and calm["shin_l"] < 0.15 and knee > calm["shin_l"] + 0.1 and set(e.effort) <= set(c.roles)
 
 
-def test_rude_treatment():
+def test_rude_treatment(who="alex"):
     """everything at once, by chance: nothing breaks, and in the end it stands again"""
     dice = np.random.default_rng(5)
-    e, c, low = fresh(), character("sam"), 9.0
+    e, c, low = fresh(who), character(who), 9.0
     e.boxes([[1.3, 0.4, 0.0, 0.8, 0.8, 1.2, 0.3]])
     for k in range(int(20 / DT)):
         if k % 23 == 0:
@@ -279,8 +284,8 @@ def test_rude_treatment():
     assert e.state == "standing" and low > -0.08
 
 
-def test_speed():
-    e, times = fresh(), {}
+def test_speed(who="alex"):
+    e, times = fresh(who), {}
     dt = 1 / 60
     for name, start in (("standing", lambda: 0), ("squat", lambda: e.play("squat")), ("pushed", lambda: shove(e, 250, 0.0))):
         start()
@@ -294,8 +299,11 @@ def test_speed():
 
 
 if __name__ == "__main__":
+    words = [w for w in sys.argv[1:] if w not in ("alex", "sam")]
+    people = [w for w in sys.argv[1:] if w not in words] or ("alex", "sam")
     for name, run in list(globals().items()):
-        if name.startswith("test_") and all(w in name for w in sys.argv[1:]):
-            t = time.time()
-            run()
-            print(f"ok    {name} ({time.time() - t:.1f} s)", flush=True)
+        if name.startswith("test_") and all(w in name for w in words):
+            for who in people if "who" in inspect.signature(run).parameters else ("",):
+                t = time.time()
+                run(*filter(None, [who]))
+                print(f"ok    {name} {who} ({time.time() - t:.1f} s)", flush=True)

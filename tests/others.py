@@ -1,4 +1,4 @@
-"""The characters of the tests: Sam, and others made out of Sam by longer legs, a wider trunk, other names, more bones and fewer."""
+"""The characters of the tests: Alex, Sam, and others made out of Sam by longer legs, a wider trunk, other names, more bones and fewer."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -8,7 +8,7 @@ import numpy as np
 import nce
 from nce import Character
 
-SAM = Path(__file__).resolve().parents[1] / "examples" / "sam.glb"
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 def shaped(c, height, legs=1.0, arms=1.0, trunk=1.0, wide=1.0):
@@ -84,9 +84,10 @@ def renamed(c, more=True):
 
 @lru_cache
 def character(which):
-    c = nce.load(SAM)
+    if which in ("alex", "sam"):
+        return nce.load(EXAMPLES / f"{which}.glb")
+    c = character("sam")
     return {
-        "sam": lambda: c,
         "small": lambda: shaped(c, 1.45, legs=0.94),
         "tall": lambda: shaped(c, 1.95, legs=1.12, arms=1.06),
         "heavy": lambda: shaped(c, 1.70, legs=0.97, wide=1.28),
@@ -95,4 +96,4 @@ def character(which):
     }[which]()
 
 
-ALL = ("sam", "small", "tall", "heavy", "more bones", "few bones")
+ALL = ("alex", "sam", "small", "tall", "heavy", "more bones", "few bones")

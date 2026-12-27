@@ -10,7 +10,7 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 git clone https://github.com/DragonLord1998/NeuralCharacterEngine
 cd NeuralCharacterEngine
 pip install .
-python -m nce.demo examples/sam.glb
+python -m nce.demo examples/alex.glb
 ```
 
 A page opens. Tap the body to push it, drag it to pull, take a hand to lead it, tap the floor to walk there. The arrow keys push as well, once the picture has been clicked. Your own `.glb` works in the same way, and `.motion.json` files named after it appear among the movements.
@@ -21,7 +21,7 @@ In a program of your own:
 import nce
 from nce import Engine
 
-engine = Engine(nce.load("examples/sam.glb"))   # or your own: Mixamo, Unreal, Rigify and VRM names are known
+engine = Engine(nce.load("examples/alex.glb"))   # or your own: Mixamo, Unreal, Rigify and VRM names are known
 engine.play("squat")
 engine.push("chest", force=[0, 0, 300])          # newtons
 engine.step(1 / 60)
@@ -42,30 +42,33 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 
 ## Measured
 
-By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. Sam is 1.66 m tall.
+By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. The two characters are of different makers and have different skeletons; both are 1.66 m tall.
 
-| | |
-| --- | --- |
-| Weight of Sam | 52.4 kg, from the volume of a closed skin at 985 kg/m³. With holes cut into the skin: 49.7 kg, and `engine.closed` is false |
-| Stands for 20 s | feet move 0.0 mm. By its own strength in the physics, held by a hand that does not pull: feet 1.3 mm, head 8 mm |
-| Pushed at the chest for 0.15 s, 8 directions each | 150 N: 8 of 8 held. 300 N: 7 of 8. 450 N: 2 of 8. (For somebody of 60 kg; Sam gets less by the weight.) The others fell |
-| Thrown over to 4 sides (700 N) | stands again after 7 to 8 s, every time |
-| Lowest point of the skin | 1.5 cm under the floor when pushed, 2.8 cm when it lands, 2.3 cm while it gets up; 3.6 cm in 40 s of random rough treatment |
-| Arms and legs in each other or in the trunk | at most 0.4 cm in these falls, 2.2 cm while getting up. Thighs against the trunk are not counted, see below |
-| Movements into each other | soles 0.1 mm under to 2.8 mm above the floor; a landing foot slides at up to 10 cm/s |
-| Five other bodies and skeletons | all held a push of 200 N with one step, were thrown over by 700 N and got up; lowest point 3.2 cm under the floor |
-| Boxes | with the corners given it walks round one without touching it. Walking close by, the hanging hand went 9 cm into its edge |
-| Time for one step of 1/60 s (16.7 ms) | 3 ms standing, 7 to 9 ms blending, 7 to 11 ms while the physics is at work, on one processor |
+| | Alex | Sam |
+| --- | --- | --- |
+| Weight, from the volume of the closed skin at 985 kg/m³ | 43.4 kg | 52.4 kg |
+| Stands for 20 s: feet move | 0.0 mm | 0.0 mm |
+| The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
+| Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 6, 1 of 8 | 8, 8, 2 of 8 |
+| Thrown over to 4 sides (700 N), stands again after | 8.2 to 9.8 s | 7.6 to 8.8 s |
+| Lowest point of the skin under the floor: pushed, landing, getting up | 0.9, 4.0, 3.5 cm | 2.2, 3.1, 2.1 cm |
+| Movements into each other: soles from the floor | 0.3 mm under to 2.7 mm above | 0.1 mm under to 2.8 mm above |
+| and a landing foot slides at up to | 18 cm/s | 10 cm/s |
+| Walks close by a box: the hanging hand goes into its edge | 5 cm | 9 cm |
+| One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 4, 12, 12 ms | 3, 8, 11 ms |
 
-`python tests/test_engine.py` takes 2 to 4 minutes; with a word behind it, such as `falls`, only that part runs.
+The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 
-The other characters of the tests are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. No character of another maker has been tried yet.
+`python tests/test_engine.py` takes about six minutes; with a word behind it, such as `falls`, only that part runs.
+
+Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with the names of another program and seven more bones in between, and one without collar bones, toes, fingers and eyes. All of them held a push of 200 N with one step, were thrown over by 700 N and got up again; lowest point 3.1 cm under the floor.
 
 ## Still open
 
 - Harder pushes throw it over more often than they would a sporty person, and it never takes a run or holds on to anything.
 - Pushed while a movement has it sitting or lying, it tries to stand, and usually falls.
-- The step in which it decides how to get up takes about 0.13 s, which can be seen as a short stop.
+- The longest step while it decides how to get up takes about 0.1 s, which can be seen as a short stop.
+- While it gets up, an arm goes 4 to 6 cm into the trunk or a leg as a rule, mostly where it lay under the body; in one of 48 falls it was 16 cm.
 - Getting up close to a wall, the head or an arm can reach about 12 cm into it.
 - In a deep squat the thighs press up to 10 cm into the belly; the skin does not give way there. That is the work of [NeuralBody](https://github.com/DragonLord1998/NeuralBody).
 - It stops in front of a box and looks for no way round. Give `walk` the corners; [NeuralHome](https://github.com/DragonLord1998/NeuralHome) finds them for its flat.
@@ -87,7 +90,11 @@ Seven repos that fit together. Each one is meant to work alone, and all of them 
 
 ## Characters
 
-`examples/sam.glb` is an average adult in a short suit, free for any use (CC0). `examples/make_sam.py` makes it from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), which is CC0 too. No other character data belongs in this repo.
+**Alex**, `examples/alex.glb`, is by [DragonLord1998](https://github.com/DragonLord1998), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): use it for anything, but name the author. The head is a changed version of the head of [GNM](https://github.com/google/GNM) by Google (Apache License 2.0), and the skin picture was made with the help of an image generator.
+
+**Sam**, `examples/sam.glb`, is an average adult, free for any use (CC0). `examples/make_sam.py` makes it from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), which is CC0 too.
+
+Both are adults in a short suit that is part of the model. The details are in [examples/CREDITS.md](examples/CREDITS.md). No other character data belongs in this repo.
 
 The six movements in `examples/moves` are made of rules by `nce/moves.py` and are free for any use as well (CC0).
 

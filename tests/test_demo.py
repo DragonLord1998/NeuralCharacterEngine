@@ -44,7 +44,7 @@ class Page:
 
 
 def test_page():
-    c = character("sam")
+    c = character("alex")
     server = Server(c, port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     get = lambda path: urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}{path}", timeout=10).read()

@@ -1,18 +1,21 @@
 """Loads the example character, finds its bones, and brings files of other makers into the common pose."""
 
-from pathlib import Path
+import inspect
 import tempfile
+from pathlib import Path
+
 import numpy as np
+from scipy.spatial import cKDTree
 
 import nce
 from nce import roles
 from nce.motion import Motion, matrices
 
-SAM = Path(__file__).resolve().parents[1] / "examples" / "sam.glb"
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
-def test_common_pose():
-    c = nce.load(SAM)
+def test_common_pose(who="alex"):
+    c = nce.load(EXAMPLES / f"{who}.glb")
     at = lambda r: c.joints[c.roles[r]]
     for s, way in (("l", 1), ("r", -1)):
         arm = at(f"hand_{s}") - at(f"upper_arm_{s}")
@@ -47,18 +50,48 @@ def test_names_of_other_rigs():
         assert names[r["chest"]].lower().endswith(("spine2", "spine_03")), r
         assert names[r["shin_l"]] in ("mixamorig:LeftLeg", "calf_l") and names[r["upper_arm_r"]] in ("mixamorig:RightArm", "upperarm_r")
         assert "toes_l" in r and "collar_r" in r
+    names, parent = ["Hips", "Spine", "Chest", "Neck", "Head"], [-1, 0, 1, 2, 3]
+    for s in ("Left", "Right"):  # as many avatars for virtual worlds are made
+        for chain, on in ((["shoulder", "arm", "elbow", "wrist"], 2), (["leg", "knee", "ankle", "toe"], 0)):
+            for k, n in enumerate(chain):
+                parent.append(on if k == 0 else len(names) - 1)
+                names.append(f"{s} {n}")
+    r = roles.find(names, parent)
+    assert (names[r["thigh_l"]], names[r["shin_l"]], names[r["forearm_r"]], names[r["hand_r"]]) == (
+        "Left leg",
+        "Left knee",
+        "Right elbow",
+        "Right wrist",
+    )
 
 
-def test_turned_and_in_centimetres():
+def test_turned_and_in_centimetres(who="alex"):
     """the same character, looking the other way and a hundred times as large, is the same in the common pose"""
-    c = nce.load(SAM)
-    turn = np.diag([-1.0, 1.0, -1.0])
-    d = nce.Character(c.names, list(c.parent), c.file_joints @ turn.T * 100, c.file_points @ turn.T * 100, c.faces, c.bones, c.weights)
+    c = nce.load(EXAMPLES / f"{who}.glb")
+    turn, roles = np.diag([-1.0, 1.0, -1.0]), {r: c.names[j] for r, j in c.roles.items()}
+    d = nce.Character(c.names, list(c.parent), c.file_joints @ turn.T * 100, c.file_points @ turn.T * 100, c.faces, c.bones, c.weights, roles)
     assert np.abs(d.points - c.points).max() < 1e-6 and np.abs(d.joints - c.joints).max() < 1e-6
 
 
-def test_motion_file():
-    c = nce.load(SAM)
+def test_hair():
+    """grows out of the head, hangs together with the strands that lead it, and is None where there is none"""
+    assert nce.load(EXAMPLES / "sam.glb").hair is None
+    c = nce.load(EXAMPLES / "alex.glb")
+    h, head = c.hair, c.file_points[c.main() == c.roles["head"]]
+    count, points = h["strands"].shape[:2]
+    assert h["led_by"].shape == h["share"].shape == (count, 3) and h["led_by"].max() < len(h["guides"])
+    assert np.abs(h["share"].sum(1) - 1).max() < 1e-3 and 0 <= h["stiffness"] <= 1 and h["role"] in c.roles
+    assert cKDTree(head).query(h["strands"][:, 0])[0].max() < 0.01
+    # the three guides of a strand grow beside it, and are not some others by a mix-up of numbers
+    beside = np.linalg.norm(h["guides"][h["led_by"], 0] - h["strands"][:, None, 0], axis=2)
+    print(
+        f"      {count} strands of {points} points, {len(h['guides'])} guides, on average {100 * (beside * h['share']).sum(1).mean():.1f} cm beside them"
+    )
+    assert (beside * h["share"]).sum(1).mean() < 0.03
+
+
+def test_motion_file(who="alex"):
+    c = nce.load(EXAMPLES / f"{who}.glb")
     n, bones = 30, ["hips", "chest", "forearm_l"]
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     turns = np.zeros((n, 3, 4))
@@ -79,5 +112,6 @@ def test_motion_file():
 if __name__ == "__main__":
     for name, run in list(globals().items()):
         if name.startswith("test_"):
-            run()
+            for who in ("alex", "sam"):
+                run(who) if "who" in inspect.signature(run).parameters else run()
             print("ok  ", name)

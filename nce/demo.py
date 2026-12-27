@@ -1,6 +1,6 @@
 """Shows a character in the browser, where one can push it, pull it, lead it by the hand and let it walk.
 
-    python -m nce.demo examples/sam.glb
+    python -m nce.demo examples/alex.glb
 
 The server moves the character, 60 times a second; the page draws it. Nothing but Python's own library is needed for that."""
 

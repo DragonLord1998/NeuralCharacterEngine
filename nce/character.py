@@ -42,6 +42,7 @@ class Character:
     joints          where the bones begin, in the common pose, feet on the floor (metres)
     points, faces   the skin in the common pose; bones, weights: the four bones each point hangs on
     made            the turn that brings each bone from the pose of the file into the common pose
+    hair            from a .glb file: its strands and what leads them (see hair_of), or None
     uv, looks       from a .glb file: where each point lies on the pictures; {part: {'colour': (r, g, b), 'picture': (kind, bytes) or None}}
     """
 
@@ -54,7 +55,7 @@ class Character:
         joints, points = np.asarray(joints, float)[order], np.asarray(points, float)
         self.faces, self.bones, self.weights = np.asarray(faces, np.int64), to[np.asarray(bones)], np.asarray(weights, float)
         self.weights = self.weights / np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
-        self.uv, self.looks = np.zeros((len(points), 2)), {}
+        self.uv, self.looks, self.hair = np.zeros((len(points), 2)), {}, None
         self.parts = parts or [("skin", 0, len(self.faces))]  # (material, from, to) of the faces
         self.roles = names_of.find(self.names, list(self.parent), note=roles)
         names_of.check(self.roles, self.names, list(self.parent))
@@ -222,7 +223,28 @@ def load(path, roles=None):
         names, [above(j) for j in used], joints, np.concatenate(P), np.concatenate(F), np.concatenate(B), np.concatenate(W), roles=note, parts=parts
     )
     c.uv, c.looks = np.concatenate(T).astype(float), looks
+    c.hair = hair_of(g, c)
     return c
+
+
+def hair_of(g, c):
+    """The hair of a file, or None. In the pose of the file like `file_points`, in metres and facing +z:
+    strands   count x points x 3, root first;  guides: the few strands that are moved, guides x points x 3
+    led_by    the three guides of every strand;  share: how much each of them counts
+    colour    as light;  stiffness: 0 to 1;  role: the bone it grows on"""
+    h = g.json.get("extras", {}).get("neural_character", {}).get("hair")
+    if not h:
+        return None
+    place = lambda x, shape: (x.reshape(*shape, 3) @ c.facing.T * c.scale).astype(np.float32)
+    return dict(
+        strands=place(g.array(h["strands"]) * h["size"], (h["count"], h["points"])),
+        guides=place(g.array(h["guides"]), (-1, h["guide_points"])),
+        led_by=g.array(h["led_by"]).astype(int),
+        share=g.array(h["share"]).astype(np.float32),
+        colour=tuple(h["colour"]),
+        stiffness=float(h["stiffness"]),
+        role=h["role"],
+    )
 
 
 def look(g, material):
