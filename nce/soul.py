@@ -13,6 +13,8 @@ from .turns import AHEAD, UP, Glide, arc, bend, cross, heading, length, rot, uni
 EYES, EYE_MOST = 26.0, 0.45  # 1/s: how quickly the eyes get there; radians they turn in the head
 HEAD_FAST, HEAD_MOST = 7.0, np.array([1.05, 0.70])  # the same for the head: to the side, up and down
 SHARE = 0.80  # of the way to what it looks at is done by the head, the rest by the eyes
+PALM = 0.08  # metres from the wrist to the middle of the hand
+AT_FACE, CLEAR = 0.21, 0.33  # and from there to mouth or head: up to here a look does not turn the head, as a cup is that long; beyond it does
 CALM_IN, CALM_OUT = 2.6, 7.0  # 1/s: how quickly it relaxes when nothing moves it, and gives that up again
 CURL = 0.30  # how far relaxed fingers bend, radians for each joint
 FINGERS = [("thumb", (0.4, 0.5, 0.5))] + [(f, (0.55, 0.8, 0.65)) for f in ("index", "middle", "ring", "little")]  # and how much of it each joint does
@@ -29,6 +31,26 @@ YIELD = 0.10  # radians a touched part gives way
 
 def smooth(t):
     t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def marks(rig):
+    """seen from the wrist the middle of each hand, and from the bone of the head the mouth and the middle of the head"""
+    r, head = rig.rest, rig.v[np.isin(rig.main, rig.kids(HEAD))] - rig.rest[HEAD]
+    (_, y0, z0), (_, y1, z1) = head.min(0), head.max(0)
+    return [unit(r[a[3]] - r[a[2]]) * PALM for a in ARMS], np.array([[0.0, 0.2 * y1, z1 - 0.01], [0.0, 0.5 * (y0 + y1), 0.5 * (z0 + z1)]])
+
+
+def freedom(marks, R, P):
+    """Whoever drinks, eats or brushes the hair keeps the head still for it. R, P: turns and joints, also of many moments. -> how much of a look the head
+    may do: 0 with a hand at the face, 1 with both of them far from it"""
+    palms, face = marks
+    near = np.inf
+    for a, palm in zip(ARMS, palms):
+        at = P[..., a[3], :] + R[..., a[3], :, :] @ palm - P[..., HEAD, :]
+        gap = at[..., None, :] - face @ np.swapaxes(R[..., HEAD, :, :], -1, -2)
+        near = np.minimum(near, (gap * gap).sum(-1).min(-1))
+    t = np.clip((np.sqrt(near) - AT_FACE) / (CLEAR - AT_FACE), 0, 1)
     return t * t * (3 - 2 * t)
 
 
@@ -57,6 +79,7 @@ class Soul:
         self.rig, self.dice = rig, np.random.default_rng(seed)
         self.at, self.touched, self.stare = None, None, 0.0
         self.head, self.eyes = Glide(np.zeros(2), HEAD_FAST), Glide(np.zeros(2), EYES)
+        self.marks, self.free = marks(rig), Glide(1.0, 14.0)  # how much of a look its head may do
         self.air, self.phase, self.uneven, self.breath = Glide([QUIET, 1.0], 0.5), 0.0, (1.0, 1.0), 0.0
         self.calm, self.side = Glide(0.0, CALM_IN), Glide([0.0, 0.0], 2.0)
         self.wait, self.goal = 2.0, np.zeros(2)
@@ -95,8 +118,9 @@ class Soul:
             self.away = cross(UP, push) * YIELD
 
     # ---- one picture ----
-    def step(self, R, h, dt, standing, alert, work):
-        """standing: nothing else moves it; alert: 0 to 1, how much it may look around; work: how hard its joints work, 0 to 1"""
+    def step(self, R, h, dt, standing, alert, work, free=1.0):
+        """standing: nothing else moves it; alert: 0 to 1, how much it may look around; work: how hard its joints work, 0 to 1; free: 0 to 1, how
+        much of a look the head may do in the movement it plays"""
         rig = self.rig
         w = [q.step(dt) for q in self.wander]
         calm = float(self.calm.to(float(standing), dt, CALM_IN if standing else CALM_OUT))
@@ -121,7 +145,7 @@ class Soul:
             if length(v) > 1e-4:
                 R[kids[1:]] = rot(v) @ R[kids[1:]]
         self.hands(R, dt, calm)
-        self.look(R, h + moved, dt, alert)
+        self.look(R, h + moved, dt, alert, free)
         if np.abs(moved).max() > 1e-9:
             self.legs(R0, P0, R, rig.joints(R, h + moved))
         return R, h + moved
@@ -179,19 +203,19 @@ class Soul:
         c, s = np.cos(a)[:, None], np.sin(a)[:, None]
         R[self.finger_bones] = np.stack((x * c + y * s, y * c - x * s, z), 2)
 
-    def look(self, R, h, dt, alert):
-        """the eyes jump there, the head follows and does most of it in the end"""
+    def look(self, R, h, dt, alert, free):
+        """the eyes jump there, the head follows and does most of it in the end, unless a hand is at the face"""
         rig = self.rig
         self.stare = max(0.0, self.stare - dt)
         at = self.touched if self.stare > 0 else self.at
-        want = np.zeros(2)
+        want, P = np.zeros(2), rig.joints(R, h)
+        free = float(self.free.to(min(free, float(freedom(self.marks, R, P))), dt))
         if at is not None and alert > 0:
-            P = rig.joints(R, h)
             d = R[HEAD].T @ (np.asarray(at, float) - P[HEAD] - R[HEAD] @ self.between)
             a = math.atan2(d[0], d[2])
             if length(d) > 0.05 and (abs(a) < 2.4 or self.stare > 0):  # nobody turns the head to what is behind the back
                 want = np.array([a, math.atan2(d[1], math.hypot(d[0], d[2]))]) * alert
-        turn = self.head.to(np.clip(want * SHARE, -HEAD_MOST, HEAD_MOST), dt)
+        turn = self.head.to(np.clip(want * SHARE, -HEAD_MOST, HEAD_MOST), dt) * free
         left = self.eyes.to(np.clip(want - turn, -EYE_MOST, EYE_MOST), dt)
         if np.abs(turn).max() > 1e-6:
             C = R[HEAD].copy()

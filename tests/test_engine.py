@@ -18,7 +18,7 @@ from nce import Engine, moves
 from nce.body import without_sheets
 from nce.engine import FADE
 from nce.limbs import Fade
-from nce.rig import ARMS, CHEST, HIPS, LEGS, SPINE
+from nce.rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
 from nce.rise import depth
 from nce.many import Skin, joints
 
@@ -466,6 +466,37 @@ def test_gaze_effort_and_breath(who="alex"):
         knee = max(knee, e.effort["shin_l"])
     print(f"      head turned {turned:.0f} of 45 degrees; knee works at {100 * calm['shin_l']:.0f}% standing, {100 * knee:.0f}% in a squat")
     assert 25 < turned < 46 and calm["shin_l"] < 0.15 and knee > calm["shin_l"] + 0.1 and set(e.effort) <= set(c.roles)
+
+
+def test_a_hand_at_the_mouth(who="alex"):
+    """whoever drinks and is looked at from the side looks back with the eyes only, or the cup would be at the cheek; with the hand down again
+    the head turns as ever. The same movement with somebody to look at and without"""
+    c, seen = character(who), []
+    for at in (None, [3.0, 1.5, 0.0]):
+        e = Engine(c)
+        rig, maker = e.rig, moves.Maker(e.rig)
+        mouth = rig.J[HEAD] + [0.0, 0.03, 0.10]
+        fingers = np.array([-0.8, 0.3, 0.4])
+        wrist = mouth + [0.0, -0.02, 0.06] - fingers * 0.08 / np.linalg.norm(fingers) * [SIDE[0], 1, 1] - rig.J[ARMS[0][1]]
+        drink = maker.moment(hands=((wrist * [SIDE[0], 1, 1] / rig.arm[0] * 0.475, fingers, (0.0, 0.0, -1.0), (0.5, -1.0, 0.0)), None))
+        e.look(at)
+        go(e, 2, every=1000)
+        e.play(moves.woven(rig, "drink", (0.0, 1.2, 4.2, 5.4), [maker.moment(), drink, drink, maker.moment()], False))
+        path = []
+        for _ in range(int(8 / DT)):
+            e.step(DT)
+            R, P = e.shown
+            path.append((P[HEAD] + R[HEAD] @ (mouth - rig.J[HEAD]), R[CHEST].T @ R[HEAD]))
+        seen.append([np.stack(x) for x in zip(*path)])
+    (still, plain), (looks, turned) = seen
+    angle = lambda A, B: np.degrees(np.arccos(np.clip((np.einsum("tab,tab->t", A, B) - 1) / 2, -1, 1)))
+    there = slice(int(1.3 / DT), int(4.1 / DT))
+    off = 1000 * np.linalg.norm(looks - still, axis=1)[there].max() * rig.size
+    before, after, fast = angle(turned, plain)[0], angle(turned, plain)[-1], angle(turned[1:], turned[:-1]).max() / DT
+    print(
+        f"      the mouth is {off:.1f} mm off at most; the head turned {before:.0f} degrees before and {after:.0f} after, {fast:.0f} a second at most"
+    )
+    assert off < 5 and before > 45 and after > 45 and fast < 300
 
 
 def test_effort_now_and_then():

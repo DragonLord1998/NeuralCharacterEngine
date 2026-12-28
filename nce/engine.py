@@ -20,11 +20,12 @@ from .many import Skin, joints
 from .motion import Motion, matrices, rows
 from .rig import HIPS, LEGS, Rig, placed
 from .rise import Routes, Up
-from .soul import Soul
+from .soul import Soul, freedom, marks
 from .turns import heading, length, level, unit, wrap
 from .walk import Walk
 
 FADE = 0.8  # seconds from one movement into the next
+EARLY, GENTLE = 0.45, 0.25  # seconds before a hand is at the face that the head begins to come to rest, and how gently
 AWAY, ROUND = 0.25, 0.6  # metres, radians: a movement that ends further from its beginning than this has taken the character somewhere else
 STANDING = {"idle": None, "stand": None, None: None}
 
@@ -42,7 +43,8 @@ class Playing:
         for j in np.flatnonzero(rig.real < 0):  # a collar bone or toes that this character does not have
             self.bone[j] = self.bone[rig.up[j]]
         R = np.concatenate((matrices(motion.turns), np.broadcast_to(np.eye(3), (n, 1, 3, 3))), 1)[:, rows(c, motion.bones)[self.bone]]
-        low = Skin(rig, some).heights(R, joints(rig, R, motion.hips * c.tall / rig.size)).min(1)  # in every picture
+        P = joints(rig, R, motion.hips * c.tall / rig.size)
+        low = Skin(rig, some).heights(R, P).min(1)  # in every picture
         still = low - np.percentile(low, 20)  # it stands on the floor for a good part of the time; jumps stay jumps
         up = np.maximum(0.0, -still)
         near = [
@@ -50,6 +52,12 @@ class Playing:
             for k in (-2, -1, 0, 1, 2)
         ]
         self.lift = np.sum([a * w for a, w in zip(near, (0.1, 0.2, 0.4, 0.2, 0.1))], 0) - np.percentile(low, 20)
+
+        # a hand at the face: the head is still before it comes, and until it has gone
+        beside = lambda k: (np.arange(n)[:, None] + k) % n if motion.loop else np.clip(np.arange(n)[:, None] + k, 0, n - 1)
+        early, gentle = (np.arange(-m, m + 1) for m in (round(EARLY * motion.fps), round(GENTLE * motion.fps)))
+        weight = 1 + np.cos(np.pi * gentle / (gentle[-1] + 1))
+        self.free = freedom(marks(rig), R, P)[beside(early)].min(1)[beside(gentle)] @ (weight / weight.sum())
 
     def begin(self):
         self.t, self.leaving = 0.0, False
@@ -74,13 +82,16 @@ class Playing:
         R, h = self.motion.on(self.rig.c, t)
         return R[self.bone], h / self.rig.size
 
+    def between(self, v, t):
+        """a number of every picture, at t seconds"""
+        n, s = len(v), t * self.motion.fps
+        s = s % n if self.motion.loop else min(max(s, 0.0), n - 1)
+        a, b = int(s) % n, (int(s) + 1) % n if self.motion.loop else min(int(s) + 1, n - 1)
+        return v[a] + (v[b] - v[a]) * (s - int(s))
+
     def at(self, t):
-        m = self.motion
         R, h = self.raw(t)
-        n, s = len(self.lift), t * m.fps
-        s = s % n if m.loop else min(max(s, 0.0), n - 1)
-        a, b = int(s) % n, (int(s) + 1) % n if m.loop else min(int(s) + 1, n - 1)
-        return R, h + [0.0, self.lift[a] + (self.lift[b] - self.lift[a]) * (s - int(s)), 0.0]
+        return R, h + [0.0, self.between(self.lift, t), 0.0]
 
 
 class Engine:
@@ -429,7 +440,8 @@ class Engine:
         self.torque = {n: float(v * real) for n, v in zip(names, strong)}
         alert = 0.0 if self.state in ("falling", "lying") else 0.5 if self.state == "getting up" else 1.0
         still = self.state == "standing" and self.mix >= 1
-        R, h = self.soul.step(R, h, t, still, alert, float(share @ self.body.most) / float(self.body.most.sum()) * 3)
+        free = float(self.now.between(self.now.free, self.now.t)) if self.now else 1.0
+        R, h = self.soul.step(R, h, t, still, alert, float(share @ self.body.most) / float(self.body.most.sum()) * 3, free)
         self.breath = self.soul.breath
         P = self.rig.joints(R, h)
         self.shown = R, P

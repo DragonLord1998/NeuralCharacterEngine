@@ -37,7 +37,7 @@ Metres, seconds, radians, newtons. **y** is up, the character begins at 0, 0 and
 | `hold(bone, point)`, `pull(to)`, `let_go()` | a hand takes hold, draws towards a place, lets go. The further the hand is away, the harder it pulls |
 | `lead(hand, to)` | by the hand, `"l"` or `"r"`: the arm follows, and when that is not enough the character walks along. `to=None` or `let_go()` ends it |
 | `walk(to, facing=None)` | to a point (x, z) on the floor, or along several |
-| `look(at)` | a place in the room, or `None` |
+| `look(at)` | a place in the room, or `None`. Eyes and head turn there. While a hand is at the face, as in drinking, eating or brushing the hair, only the eyes do |
 | `touch(bone, point)` | a light touch: it looks there, and what is touched gives way a little |
 | `boxes(rows)` | what stands around: x, y, z of the middle, width, height, depth, angle. It falls against them, slides down from what it falls onto, does not walk into them, and gets up beside them. It looks for no way round them: give `walk` the corners of the way |
 | `place(x, z, facing)` | stands there at once |

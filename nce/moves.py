@@ -108,7 +108,11 @@ def make(rig, name):
     """one of these movements for this character"""
     if name not in ALL:
         raise ValueError(f"no movement is called {name!r}; there are {', '.join(ALL)}")
-    times, moments, loop = getattr(Maker(rig), name)()
+    return woven(rig, name, *getattr(Maker(rig), name)())
+
+
+def woven(rig, name, times, moments, loop):
+    """a movement out of moments and the seconds at which they are reached"""
     way = Way(rig, times, moments, loop)
     long = way.long * rig.beat
     n = max(2, round(long * FPS)) + (not loop)
