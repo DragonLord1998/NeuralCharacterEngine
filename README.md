@@ -4,7 +4,7 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 
 **Status: works, and is young.** A character with a skeleton, two arms and two legs stands, moves, walks, is pushed and pulled, catches itself with steps, falls when it is too much, and gets up again. There is no recorded movement and no trained network in it: everything is worked out from the shape of the character, on an ordinary processor.
 
-**Where it stands (28 December 2026):** works, online. The ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (28 December 2026):** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page. The ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Try it
 

@@ -1,6 +1,6 @@
 # Roadmap of NeuralCharacterEngine
 
-**Status on 28 December 2026:** works, online. The ankles are being worked on.
+**Status on 28 December 2026:** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page. The ankles are being worked on.
 
 This list is brought up to date whenever something of it goes online. "Done" means: tested, and online with the change that moved it there.
 
