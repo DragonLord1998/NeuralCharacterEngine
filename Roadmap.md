@@ -1,6 +1,6 @@
 # Roadmap of NeuralCharacterEngine
 
-**Status on 28 December 2026:** works, online. Getting up beside a wall and the ankles are being worked on.
+**Status on 28 December 2026:** works, online. The ankles are being worked on.
 
 This list is brought up to date whenever something of it goes online. "Done" means: tested, and online with the change that moved it there.
 
