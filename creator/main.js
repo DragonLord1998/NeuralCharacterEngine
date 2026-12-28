@@ -5,6 +5,7 @@ import { Panel } from './panel.js';
 import { Bend } from './bend.js';
 import { Soft, hopping } from './soft.js';
 import { Hair } from './hair.js';
+import { Touch, isTouch } from './touch.js';
 
 const $ = (selector) => document.querySelector(selector);
 const canvas = $('#view'), notice = $('#notice');
@@ -12,6 +13,7 @@ const canvas = $('#view'), notice = $('#notice');
 const TOOLS = {
   shape: { kind: 'identity', about: 'Use the sliders, or pull any point beside the suit by hand. The ring shows how far a pull spreads. Shift and scroll to resize it.', reset: 'Reset shape', both: true },
   pose: { kind: 'rotations', about: 'Pull a hand, a foot, the head or the hips. A finger moves by itself. Feet stay planted unless you pull them.', reset: 'Reset pose', both: false },
+  look: { kind: 'identity', about: 'The colours of skin and eyes, and how firmly the hair keeps its style.', reset: 'Reset shape', both: true },
   softness: { kind: 'softness', about: 'Paint where the body is soft. Soft parts have weight: they hang, lag behind and wobble when the body moves.', reset: 'Reset softness', both: true },
 };
 const FIELD = Math.PI * 28 / 180;
@@ -32,6 +34,8 @@ const pointer = { x: 0, y: 0, inside: false };
 const camera = { target: [0, 0.87, 0], distance: 4.3, yaw: 0.35, pitch: 0.06 };
 const dirty = { form: true, pose: true, view: true };
 let waiting = false;
+let hands = null;                // the layout for iPhone and iPad, see touch.js
+const room = { left: 0, top: 0, right: 0, bottom: 0 };  // pixels that panels take from the picture; the figure stands in the middle of the rest
 
 // Camera --------------------------------------------------------------------
 
@@ -50,17 +54,23 @@ function look(from, { right, up, back }, projection) {
   for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) for (let k = 0; k < 4; k++) m[4 * c + r] += projection[r][k] * v[k][c];
   return m;
 }
-function viewMatrix() {
-  const near = camera.distance * 0.02, far = camera.distance + 40;
-  const f = 1 / Math.tan(FIELD / 2), aspect = canvas.clientWidth / canvas.clientHeight;
-  return look(eye(), axes(), [[f / aspect, 0, 0, 0], [0, f, 0, 0], [0, 0, far / (near - far), near * far / (near - far)], [0, 0, -1, 0]]);
+// The free part of the picture: its middle and its size, in pixels.
+function stage() {
+  const width = Math.max(80, canvas.clientWidth - room.left - room.right), height = Math.max(80, canvas.clientHeight - room.top - room.bottom);
+  // On a phone held upright the width decides how large the figure is, so that it stays the same whatever the panel shows.
+  return { width, height: hands ? Math.min(height, 1.2 * width) : height, x: room.left + width / 2, y: room.top + height / 2 };
 }
-const perPixel = (at) => 2 * Math.tan(FIELD / 2) * dot(sub(eye(), at), axes().back) / canvas.clientHeight;
+function viewMatrix() {
+  const near = camera.distance * 0.02, far = camera.distance + 40, { height, x, y } = stage(), w = canvas.clientWidth, h = canvas.clientHeight;
+  const f = height / Math.tan(FIELD / 2);
+  return look(eye(), axes(), [[f / w, 0, 1 - 2 * x / w, 0], [0, f / h, 2 * y / h - 1, 0], [0, 0, far / (near - far), near * far / (near - far)], [0, 0, -1, 0]]);
+}
+const perPixel = (at) => 2 * Math.tan(FIELD / 2) * dot(sub(eye(), at), axes().back) / stage().height;
 
 function toScreen(at) {
   const { right, up, back } = axes(), d = sub(at, eye()), depth = -dot(d, back);
-  const k = canvas.clientHeight / 2 / Math.tan(FIELD / 2) / depth;
-  return [canvas.clientWidth / 2 + dot(d, right) * k, canvas.clientHeight / 2 - dot(d, up) * k];
+  const { height, x, y } = stage(), k = height / 2 / Math.tan(FIELD / 2) / depth;
+  return [x + dot(d, right) * k, y - dot(d, up) * k];
 }
 
 let flight = 0;
@@ -80,9 +90,16 @@ function fly(to) {
 function view(name) {
   const { places } = model.skeleton(state);
   const at = (joint) => places[model.names.indexOf(joint)];
-  if (name === 'face') return fly({ target: add(at('head'), [0, 0.07, 0.04]), distance: 0.95, pitch: 0.03 });
+  const { width, height } = stage();
+  if (name === 'face') return fly({ target: add(at('head'), [0, 0.07, 0.04]), distance: 0.95 * Math.max(1, 0.72 * height / width), pitch: 0.03 });
   const top = at('head')[1] + 0.2, foot = Math.min(at('left_foot')[1], at('right_foot')[1]) - 0.1;
-  fly({ target: [places[0][0], (top + foot) / 2 + 0.02, places[0][2]], distance: Math.max(1.2, (top - foot) * 2.45), pitch: 0.06 });
+  fly({ target: [places[0][0], (top + foot) / 2 + 0.02, places[0][2]], distance: Math.max(1.2, (top - foot) * 2.45, hands ? broad(places) * height / width : 0), pitch: 0.06 });
+}
+
+// From how far away the outstretched hands fit into a picture as wide as it is high.
+function broad(places) {
+  const { right } = axes(), far = ['left_hand', 'right_hand'].map((j) => Math.abs(dot(sub(places[model.names.indexOf(j)], places[0]), right)));
+  return (2 * Math.max(...far) + 0.56) / 2 / Math.tan(FIELD / 2);
 }
 
 // Drawing -------------------------------------------------------------------
@@ -128,7 +145,7 @@ function frame() {
   const place = (x, y, z) => unit(add(add(scale(right, x), scale(forward, z)), [0, y, 0]));
   const sun = place(-0.62, 0.85, 0.72);
   // The shadow map covers what the camera sees, so shadows stay crisp up close.
-  const span = Math.min(Math.max(0.16, camera.distance * Math.tan(FIELD / 2) * Math.max(1, canvas.clientWidth / canvas.clientHeight) * 1.05), 1.7);
+  const span = Math.min(Math.max(0.16, camera.distance * Math.tan(FIELD / 2) * Math.max(canvas.clientHeight, canvas.clientWidth) / stage().height * 1.05), 1.7);
   const lx = unit(cross([0, 1, 0], sun)), ly = cross(sun, lx);
   const middle = span > 1 ? [camera.target[0], Math.max(camera.target[1], 0.6), camera.target[2]] : camera.target;
   sceneData.set(viewMatrix(), 0);
@@ -352,22 +369,58 @@ function endPull(keep) {
 // Pointer and keys ----------------------------------------------------------
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// Two fingers move and zoom the picture, whatever one of them was doing.
+const fingers = new Map();
+function pair() {
+  const [a, b] = [...fingers.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, far: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)) };
+}
+function twoFingers() {
+  const a = action;
+  if (a) { a.over = true; endPull(!!a.moved && performance.now() - a.began > 350); }  // the first finger of a pair is no pull
+  flight++;
+  action = { id: -1, two: pair() };
+  hover = null;
+}
+function spread() {
+  const was = action.two, now = action.two = pair(), { right, up } = axes(), k = perPixel(camera.target), mid = stage();
+  const shift = (x, y, by) => { camera.target = add(camera.target, add(scale(right, -x * by), scale(up, y * by))); };
+  shift(now.x - was.x, now.y - was.y, k);
+  // What lies between the fingers stays there.
+  const z = Math.max(0.12 / camera.distance, Math.min(40 / camera.distance, was.far / now.far));
+  shift((now.x - mid.x) * (z - 1), (now.y - mid.y) * (z - 1), k);
+  camera.distance *= z;
+  ask('view');
+}
 canvas.addEventListener('pointerdown', async (e) => {
+  if (e.pointerType === 'touch' && gpu) {
+    fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    canvas.setPointerCapture(e.pointerId);
+    if (fingers.size === 2) return twoFingers();
+    if (fingers.size > 2) return;
+  }
   if (action || !gpu) return;
   canvas.setPointerCapture(e.pointerId);
   canvas.focus({ preventScroll: true });
   flight++;
   if (morph) { morph.began = -1e9; frame(); }
   if (hop !== null) { hop = null; soft.jump(); hair?.jump(); ask('pose'); frame(); }
-  const a = action = { id: e.pointerId, x: e.offsetX, y: e.offsetY, startX: e.offsetX, startY: e.offsetY };
+  const a = action = { id: e.pointerId, x: e.offsetX, y: e.offsetY, startX: e.offsetX, startY: e.offsetY, began: performance.now(), touch: e.pointerType === 'touch' };
   if (e.button === 1 || (e.button === 2 && e.shiftKey)) { a.pan = true; return; }
   if (e.button === 2) { a.turn = true; return; }
+  if (tool === 'look') { a.turn = true; return; }
   const found = await under(a.x, a.y);
-  if (a.over) return;
+  if (a.over || a.turn) return;
+  if (found && a.touch && tool === 'shape' && !inSuit(found.spot)) {
+    // A finger that swipes turns the figure; one that rests for a moment takes hold of the skin.
+    hover = found; ask('view');
+    await new Promise((go) => { setTimeout(go, Math.max(0, 260 - performance.now() + a.began)); });
+    if (a.over || a.turn) return;
+  }
   if (!found) {
     a.turn = true;
     orbit(a.x - a.startX, a.y - a.startY);
-  } else if (tool === 'shape' && inSuit(found.spot)) { a.turn = true; say('Use the sliders for the parts under the suit.'); }
+  } else if (tool === 'shape' && inSuit(found.spot)) { a.turn = true; if (!a.touch) say('Use the sliders for the parts under the suit.'); else orbit(a.x - a.startX, a.y - a.startY); }
   else if (tool !== 'softness') beginPull(a, found);
   else if (brush.does !== 'grab') beginPaint(a, found, e.ctrlKey || brush.does === 'erase');
   else if (inSuit(found.spot)) { a.turn = true; say('Parts under the suit move by themselves. Try Hop.'); }
@@ -381,11 +434,14 @@ function orbit(dx, dy) {
 }
 canvas.addEventListener('pointermove', (e) => {
   const x = e.offsetX, y = e.offsetY, a = action;
+  if (fingers.has(e.pointerId)) Object.assign(fingers.get(e.pointerId), { x, y });
+  if (a?.two) { if (fingers.size === 2) spread(); return; }
   Object.assign(pointer, { x, y, inside: true });
   if (!a) { refreshHover(); return; }
   if (e.pointerId !== a.id) return;
   const dx = x - a.x, dy = y - a.y;
   a.x = x; a.y = y;
+  if (a.touch && tool === 'shape' && !a.pull && !a.turn && Math.hypot(x - a.startX, y - a.startY) > 7) { a.turn = true; hover = null; orbit(x - a.startX, y - a.startY); return; }
   if (a.turn) orbit(dx, dy);
   else if (a.pan) {
     const { right, up } = axes(), k = perPixel(camera.target);
@@ -399,8 +455,21 @@ canvas.addEventListener('pointermove', (e) => {
     ask('view');
   }
 });
-canvas.addEventListener('pointerup', (e) => { if (action?.id === e.pointerId) { action.over = true; endPull(true); } });
-canvas.addEventListener('pointercancel', (e) => { if (action?.id === e.pointerId) { action.over = true; endPull(false); } });
+function lifted(e, keep) {
+  if (fingers.delete(e.pointerId)) {
+    pointer.inside = false;
+    if (action?.two) {
+      if (fingers.size > 1) { action.two = pair(); return; }
+      // The finger that stays goes on turning.
+      const [rest] = fingers;
+      action = rest ? { id: rest[0], x: rest[1].x, y: rest[1].y, turn: true, touch: true } : null;
+      return;
+    }
+  }
+  if (action?.id === e.pointerId) { action.over = true; endPull(keep); }
+}
+canvas.addEventListener('pointerup', (e) => lifted(e, true));
+canvas.addEventListener('pointercancel', (e) => lifted(e, false));
 canvas.addEventListener('pointerleave', () => { pointer.inside = false; if (!action) refreshHover(); });
 
 canvas.addEventListener('wheel', (e) => {
@@ -444,11 +513,12 @@ addEventListener('keydown', (e) => {
 function choose(name) {
   tool = name;
   document.querySelectorAll('[data-tool]').forEach((b) => { const on = b.dataset.tool === name; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-  $('#about').textContent = TOOLS[name].about;
+  $('#about').textContent = hands?.about(name) || TOOLS[name].about;
   $('#both input').checked = TOOLS[name].both;
   $('#reset').textContent = TOOLS[name].reset;
   hover = null;
   $('#soft').hidden = name !== 'softness';
+  hands?.chosen(name);
   buttons();
   ask('view');
   refreshHover();
@@ -463,6 +533,7 @@ function buttons() {
   $('#redo').disabled = !future.length;
   $('#reset').disabled = tool === 'shape' ? isShape(origin) : !state[TOOLS[tool].kind].some((v) => v);
   panel.show(state);
+  hands?.draw();
 }
 function restore(next) {
   const painted = next.softness !== state.softness || FEELS.some((id) => next[id] !== state[id]);
@@ -521,7 +592,7 @@ function slider(i, value) {
   identity[i] = value;
   state = reshaped({ identity, sculpted: state.sculpted });
   camera.target = add(camera.target, follow(before, state));
-  panel.show(state); hover = null;
+  panel.show(state); hands?.draw(); hover = null;
   ask('form', 'view');
 }
 function sliderDone() {
@@ -537,7 +608,7 @@ function stiffen(value) {
   held ??= state;
   state = { ...copy(state), hair: value };
   hair.stiffen(value);
-  panel.show(state); ask('view');
+  panel.show(state); hands?.draw(); ask('view');
 }
 // How the skin looks. i: which of browner, redder, shine, pores; 4 is the colour of the eyes.
 function paintSkin(i, value) {
@@ -545,7 +616,7 @@ function paintSkin(i, value) {
   if (morph) { passing(1); morph = null; }
   held ??= state;
   state = { ...copy(state), ...(i === 4 ? { eyes: value } : { skin: state.skin.map((v, k) => k === i ? value : v) }) };
-  panel.show(state); ask('view');
+  panel.show(state); hands?.draw(); ask('view');
 }
 function size(name, goal) {
   const [i, value] = model.reach(state, name, model.meta.sizes.find((s) => s[0] === name)[2], goal);
@@ -621,7 +692,11 @@ function unpack(text) {
 }
 function remember() { try { localStorage.setItem('alex_figure', pack(state)); } catch { /* private window: nothing is kept */ } }
 
-function download(name, parts, type) {
+async function download(name, parts, type) {
+  const file = hands && new File(parts, name, { type });
+  if (file && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (error) { if (error.name === 'AbortError') return; /* else as on other computers */ }
+  }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob(parts, { type }));
   link.download = name;
@@ -692,6 +767,7 @@ document.querySelectorAll('[data-look]').forEach((b) => { b.onclick = () => view
 
 async function start() {
   if (!navigator.gpu) {
+    if (isTouch) return stop('This browser cannot draw the figure yet', 'It takes WebGPU. On an iPhone or iPad that means iOS or iPadOS 26 or later, in Safari.');
     stop('This browser has WebGPU switched off', 'In Firefox, open <code>about:config</code>, set <code>dom.webgpu.enabled</code> to true, and reload this page.', 'Chrome, Edge and Safari 26 or later have it on.');
     return;
   }
@@ -725,7 +801,10 @@ async function start() {
   panel = new Panel($('#body'), model, { slide: slider, done: sliderDone, skin: paintSkin, stiffen, stiffened: () => { sliderDone(); jumpUp(); }, reach: size, reset: () => become({ identity: new Float64Array(model.sliders), sculpted: state.sculpted }) });
   buttons();
   notice.hidden = true;
-  for (const id of ['#tools', '#file', '#look', '#body']) $(id).hidden = false;
+  if (!isTouch) for (const id of ['#tools', '#file', '#look', '#body']) $(id).hidden = false;
+  if (isTouch) {
+    hands = new Touch({ model, panel, room, choose, view, say, ask, undo, redo, size, get state() { return state; }, get radius() { return radius; }, set radius(v) { radius = v; } });
+  }
   choose('shape');
   // For checks from the console.
   window.editor = { become, unpack, slider, sliderDone, size, stiffen, paintSkin, pack, soft, hair, brush, seenAt, touch, model, gpu, camera, frame, get state() { return state; }, set state(s) { state = s; ask('form', 'view'); }, get action() { return action; }, get hover() { return hover; }, choose, view, ask, toScreen, whereIs, unpack };
