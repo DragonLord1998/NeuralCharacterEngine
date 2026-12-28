@@ -26,6 +26,7 @@ from .turns import UP, cross, length, level, quats, rot, unit, vectors, yaw
 
 REST, THOUGHT = 1.5, 100  # seconds that somebody lies there at least, and milliseconds of thinking in each of them
 HARDER = 1.5  # times as many as soon as a way has gone wrong, until there is a good one
+HURRY = 4.0  # times as many if it is time to get up and there is no way at all yet: between many things the first one takes long
 PATIENCE, LONGER, BAD = 2.6, 4.0, 0.05  # seconds after which the best way found so far is taken, and if it is as bad as that
 LONGEST, WORST = 4.3, 4.4  # seconds after which nobody lies there any longer, however long it took to come to rest, and if the way is bad
 EARLY, LATER = 26, 22  # so many moments of the first bit of the way, and of the rest, are checked beforehand
@@ -806,7 +807,7 @@ class Up:
         if not self.ready or self.rested < REST:
             self.lain += dt
             self.rested += dt
-            self.think(dt * THOUGHT * (HARDER if self.best[0] > BAD and (self.stuck or self.best[1]) else 1))
+            self.think(dt * THOUGHT * (HURRY if self.late else HARDER if self.best[0] > BAD and (self.stuck or self.best[1]) else 1))
             return self.lies
         self.t += dt / (1 + np.interp(self.t, self.looks, self.slower))
         return self.at(self.t)

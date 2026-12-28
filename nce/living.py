@@ -41,6 +41,7 @@ HANGS, KNEELS = 0.36, 0.12  # metres: somebody whose hips or chest are still hig
 BESIDE = 0.25  # metres from a thing to the middle of somebody who lies beside it
 DRAWN, LIFTED = 1.0, 4.0  # metres a second at which they slide off it; m/s2 that make them lighter while they do
 SLIDES, STUCK = 3.0, 0.3  # seconds that this may take; after so many without coming away it goes to another side
+SETTLED = 1.0  # seconds on the floor after which nobody is moved off anything any more, or it could go on and on at the edge of these limits
 QUIET = 0.30  # seconds of standing still until the balance is found again; walk.py then puts the feet side by side
 
 
@@ -531,7 +532,7 @@ class Living:
         d, chest = self.d, PART["chest"] + 1
         d.xfrc_applied[:] = 0
         knees = d.xpos[[k + 1 for k in KNEES]]
-        if self.slid > SLIDES or max(d.xpos[1][1], d.xpos[chest][1] - 0.15) < HANGS or knees[:, 1].max() < KNEELS:
+        if self.slid > SLIDES or self.landed > SETTLED or max(d.xpos[1][1], d.xpos[chest][1] - 0.15) < HANGS or knees[:, 1].max() < KNEELS:
             return False
         v = d.qvel[:3]
         self.slid += dt

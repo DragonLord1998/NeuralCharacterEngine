@@ -93,7 +93,9 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | The deepest on free floor: an arm in the body, a leg, anything in the floor | 24 → 17, 16 → 5, 3.2 → 3.8 cm | 21 → 33, 5 → 25, 6.1 → 8.8 cm |
 | The deepest among furniture: an arm in the body, anything in furniture | 23 → 15, 16 → 22 cm | 20 → 25, 23 → 23 cm |
 | The fastest that any joint moves: free floor, among furniture | 8.1 → 3.5, 10.8 → 5.5 m/s | 3.2 → 9.3, 5.7 → 9.7 m/s |
-| Lies there for at most: free floor, among furniture | 4.4 → 4.9, 4.4 → 5.0 s | 4.4 → 4.9, 4.4 → 5.0 s |
+| Lies there for at most: free floor | 4.4 → 4.9 s | 4.4 → 4.9 s |
+
+Among furniture 60 are too few to tell how long somebody lies there at most. Of 300 such pushes for each, 269 and 262 ended on the floor. Nobody stayed there for longer than 4.7 s; before, about one in a hundred did, for up to 6 s. Something was deeper than 10 cm in 13 % of the ways up, as before.
 
 The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 

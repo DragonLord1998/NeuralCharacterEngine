@@ -23,7 +23,7 @@ from nce.engine import FADE
 from nce.gltf import Glb
 from nce.limbs import Fade
 from nce.rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
-from nce.rise import depth
+from nce.rise import Up, depth
 from nce.many import Skin, dots, joints, units
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
@@ -206,6 +206,39 @@ def way_up(e):
         poses.append((*e.last, poses[-1][2] + DT))
     assert e.state == "standing", e.state
     return [np.stack(a) for a in zip(*poses)]
+
+
+def test_comes_to_rest_late_and_gets_up_in_time(who="alex"):
+    """Between a table, chairs and a board even the first way up takes long to find, and whoever lies at the edge of something may slide again
+    and again: neither of them may keep somebody on the floor"""
+    e = fresh(who)
+    things = [[0.9, 0.72, 0.9, 1.6, 0.04, 0.85, 0], [0.5, 0.23, 0.25, 0.44, 0.46, 0.44, 0.2], [0.5, 0.66, 0.05, 0.42, 0.3, 0.05, 0.2]]
+    things += [[-0.75, 0.21, 0.6, 0.6, 0.42, 0.66, 0.6], [-1.0, 0.55, 0.25, 0.6, 0.7, 0.12, 0.6], [0.2, 0.25, 1.75, 1.8, 0.5, 0.4, 0]]
+    things += [[0.9 + a, 0.35, 0.9 + b, 0.05, 0.7, 0.05, 0] for a in (-0.75, 0.75) for b in (-0.38, 0.38)]
+    late, slides = [], 0
+    for k in range(8):
+        e.boxes(things)
+        e.place(-0.1, -0.3, 2.4 * k)
+        shove(e, 800, 0.23 * k - 0.9)
+        L = e.living
+        for _ in range(int(15 / DT)):
+            e.step(DT)
+            if e.up or not L.on:
+                break
+            if L.phase == "fall" and L.t >= 0.6:  # is it moved off something just now, and would it still be after a second on the floor?
+                keep, L.landed = (L.landed, L.slid, L.side, L.stuck, dict(L.tried)), 0.0
+                slides += L.off(0.0)
+                L.landed = 1.01
+                assert not L.off(0.0)
+                L.landed, L.slid, L.side, L.stuck, L.tried = keep
+        if e.up:
+            up = Up(e.routes, *e.up.lies, e.things, 0.6, 3.0)  # as if it had taken three seconds until it lay still
+            while not up.t:
+                up.run(DT)
+            late.append(3.0 + up.lain)
+    print(f"      lies there for {min(late):.1f} to {max(late):.1f} s if it comes to rest after 3 s; seen sliding in {slides} moments")
+    assert slides and max(late) < 5
+    e.boxes([])
 
 
 def test_gets_up_however_it_lies(who="alex"):
