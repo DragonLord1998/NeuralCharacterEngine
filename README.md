@@ -70,6 +70,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Somebody to look at, straight to the side, while a hand is at the mouth: the mouth moves by; before and after, the head turns by | 0.0 mm; 60, 60° | 0.0 mm; 60, 60° |
 | Walks close by a box: the hanging hand goes into its edge | 4 cm | 9 cm |
 | One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 1.4, 3.1, 5.6 ms | 1.5, 3.1, 5.8 ms |
+| A moment of 1/30 s while walking (5.8 ms before the walk was worked out in plain numbers) | 2.7 ms | 2.7 ms |
 
 **The longest steps of a fall**, in ms on the same laptop, not too hot (3400 MHz): the version before (`54eaff3`) → this one, in turns, the quicker of two runs. A picture has 83 ms at 12 steps a second and 33 ms at 30.
 
