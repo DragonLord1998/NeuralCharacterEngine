@@ -182,6 +182,29 @@ def test_pushes(who="alex"):
     assert sum(held[150]) == 8 and sum(held[300]) >= 5 and low > -0.04 and deep < 0.03
 
 
+def test_pushed_beside_a_box(who="alex"):
+    """40 pushes of 100 to 350 N towards a box, 2 to 45 cm away and knee-high to taller than a person: whoever stumbles against it finds
+    their feet soon, or falls, and does not go on stepping against it"""
+    e, dice = fresh(who), np.random.default_rng(11)
+    fell, took, steps = 0, [], []
+    for _ in range(40):
+        way, gap, high = dice.uniform(0, 2 * np.pi), dice.uniform(0.02, 0.45), dice.choice([0.45, 0.85, 1.1, 2.0])
+        far = 0.49 + gap
+        e.place(0, 0)
+        e.boxes([[far * np.sin(way), high / 2, far * np.cos(way), dice.uniform(0.6, 1.8), high, 0.5, way]])
+        toward = way + dice.normal(0, 0.6)
+        force = dice.uniform(100, 350) * e.body.force
+        e.push("chest", force=[force * np.sin(toward), 0, force * np.cos(toward)])
+        began, names = e.time, go(e, 20, until=("balanced", "falling"), every=1000)[0]
+        if "falling" in names:
+            fell += 1
+        else:
+            took.append(e.time - began)
+            steps.append(names.count("step"))
+    print(f"      {fell} of 40 fell; the others stood after {np.median(took):.1f} s, at most {max(took):.1f} s and {max(steps)} steps")
+    assert fell <= 5 and max(took) < 8 and max(steps) < 25
+
+
 def test_falls_and_gets_up(who="alex"):
     e = fresh(who)
     for k, name in enumerate(("ahead", "to the left", "back", "to the right")):
@@ -459,7 +482,7 @@ def test_nobody_hangs_over_things(who="alex"):
     sofa, table = [[0, 0.22, 0.65, 2, 0.44, 0.8, 0], [0, 0.45, 1.1, 2, 0.9, 0.15, 0]], [[0, 0.36, 0.75, 1.2, 0.72, 0.8, 0]]
     for name, things in (("a sofa", sofa), ("a table", table)):
         high, took = [], []
-        for f in (600, 800, 1000):
+        for f in (700, 850, 1000):
             e.boxes([])
             e.place(0, 0)
             e.step(DT)

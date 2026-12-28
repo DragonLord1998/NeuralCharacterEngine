@@ -11,7 +11,7 @@ from pyodide.ffi import to_js
 __version__ = "4.2.0"
 BRIDGE = None  # from js/physics.js; it has to be set before the first model is made
 GIVEN = ("qpos", "qvel", "qacc", "qfrc_applied", "xfrc_applied", "mocap_pos", "mocap_quat")
-FOUND = ("qpos", "qvel", "qacc", "xpos", "xmat", "xipos", "cvel", "subtree_com", "qfrc_bias", "qfrc_passive", "ten_length")
+FOUND = ("qpos", "qvel", "qacc", "xpos", "xmat", "xipos", "cvel", "subtree_com", "qfrc_bias", "qfrc_passive", "qfrc_constraint", "ten_length")
 TUNED = ("geom_size", "geom_rbound", "geom_aabb", "tendon_range")
 WIDE = dict(xfrc_applied=6, mocap_pos=3, mocap_quat=4, xpos=3, xmat=9, xipos=3, cvel=6, subtree_com=3, geom_size=3, geom_aabb=6, tendon_range=2)
 

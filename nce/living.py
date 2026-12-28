@@ -10,7 +10,7 @@ import mujoco
 
 from .body import ARMED, BONES, BOXES, EVERY, FEET, G, KNEES, ON, PART, PARTS, STEP, THIGHS, Balance, mat2quat
 from .rig import ARMS, LEGS
-from .turns import UP, cross, heading, level, rot, turn_of, turned, vectors, yaw
+from .turns import UP, cross, heading, length, level, rot, turn_of, turned, unit, vectors, yaw
 
 STAND, LIFT, FALL = "stand", "lift", "fall"
 TUNE = dict(
@@ -42,6 +42,13 @@ BESIDE = 0.25  # metres from a thing to the middle of somebody who lies beside i
 DRAWN, LIFTED = 1.0, 4.0  # metres a second at which they slide off it; m/s2 that make them lighter while they do
 SLIDES, STUCK = 3.0, 0.3  # seconds that this may take; after so many without coming away it goes to another side
 SETTLED = 1.0  # seconds on the floor after which nobody is moved off anything any more, or it could go on and on at the edge of these limits
+ENOUGH = 1.5  # seconds after the last touch of a hand, see `decide`
+LEANS, SOFTLY = 250.0, 0.12  # newtons with which furniture holds up somebody at most; seconds until that is believed
+OFF, PUSHES = 300.0, 0.4  # newtons with which they push themselves off it at most, and for how many seconds after the last touch
+ALONG = 0.5  # and so much of that along it, as far as hands do not slip
+SHIN = 0.45  # metres: under what hangs higher than this a foot can be put
+ROOM = 0.03  # metres that a foot keeps away from a thing beside it
+BLOCKED = (10.0, 20.0)  # how bad it is to put a foot into a thing, and for each metre that it is in there
 QUIET = 0.30  # seconds of standing still until the balance is found again; walk.py then puts the feet side by side
 
 
@@ -110,7 +117,10 @@ def in_reach(things, P, speed, sides):
             side = np.sign(q[0, axis])
             if o[:, axis].min() > -half[i, 0, axis] and (q[:, axis] * side > 0).all():
                 sides[i] = axis, side
-        out.append(thicker(row, *sides[i]) if i in sides else row)
+        row = thicker(row, *sides[i]) if i in sides else row
+        if row[1] - row[4] / 2 < 0.03:  # what stands on the floor goes on below it, or it would push toes down that are under its edge
+            row = row + [0, -SOLID / 2, 0, 0, SOLID, 0, 0]
+        out.append(row)
     return out
 
 
@@ -214,7 +224,7 @@ class Living:
         self.on, self.phase, self.t, self.calm = True, STAND, 0.0, 0.0
         self.psi = heading(d.xmat[1].reshape(3, 3))
         self.gives, self.held = False, 0.0
-        self.hits, self.pressed, self.w = {}, np.zeros(3), 3.1
+        self.hits, self.pressed, self.propped, self.w = {}, np.zeros(3), np.zeros(3), 3.1
         self.C.given[:] = 0
         self.swing, self.since, self.k, self.steps, self.ease = None, 1.0, 0, 0, False
         self.feet = [1.0, 1.0]
@@ -232,12 +242,15 @@ class Living:
         self.floor = self.broken = False
         self.slid, self.stuck, self.side, self.tried = 0.0, 0.0, None, {}  # when it has to come off something it hangs over
         self.sides = {}
+        # has it stumbled against a thing, for how long can it still push itself off, and which way is that
+        self.touched, self.beside, self.away = False, 0.0, np.zeros(3)
         self.look_around()
 
     def look_around(self):
         """somebody who stumbles on or slides comes to other things than those that were near at first"""
         d = self.d
-        self.B.surround(in_reach(self.things, d.xpos[1:], d.qvel[:3], self.sides))
+        self.close = in_reach(self.things, d.xpos[1:], d.qvel[:3], self.sides)
+        self.B.surround(self.close)
 
     def push(self, part, at, force):
         """a hand: which part, where on it (in its axes), how hard (N, in the room). None: let go"""
@@ -297,6 +310,33 @@ class Living:
             d.xfrc_applied[k, 3:] = cross(p - d.xipos[k], force)
             mujoco.mj_applyFT(self.m, d, force, np.zeros(3), p, k, self.C.given)
             self.pressed += force * min(1.0, (T["hand"] + 0.5 * held) * self.w)
+        self.lean_on()
+
+    def lean_on(self):
+        """Whoever has stumbled against furniture is held up by it: by all that pushes from outside, less what the floor does. And with their
+        hands they push themselves off it, until their weight is over their feet again"""
+        d, (parts, away) = self.d, self.B.against() if self.phase != FALL else ([], None)
+        now = np.clip((d.qfrc_constraint[:3] - self.C.force.sum(0)) * [1, 0, 1], -LEANS, LEANS) if parts else np.zeros(3)
+        self.propped += (now - self.propped) * (1 - np.exp(-STEP * EVERY / SOFTLY))
+        self.beside = PUSHES if parts else max(0.0, self.beside - STEP * EVERY)
+        if parts:
+            self.touched = True
+            self.away = unit(away, self.away)
+            for k in parts:  # where it touches: taken as a push at the hips, it made them tip over against a turn that was not there
+                mujoco.mj_applyFT(self.m, d, self.propped / len(parts), np.zeros(3), d.xipos[k + 1], k + 1, self.C.given)
+            self.pressed = self.pressed + self.propped
+        if self.beside and self.phase != FALL and not self.hits:
+            c, chest = d.subtree_com[1], PART["chest"] + 1
+            out = level(c - 0.5 * (d.xpos[FEET[0] + 1] + d.xpos[FEET[1] + 1]) - self.lean)
+            if length(out) > 0.05:
+                force = -self.B.total * (1.25 * self.w**2 * out + 2.0 * level(d.qvel[:3]))
+                off = max(0.0, float(force @ self.away))  # hands push away from a thing, and only so much along it
+                along = force - (force @ self.away) * self.away
+                force = off * self.away + along * min(1.0, ALONG * off / max(length(along), 1e-6))
+                force *= min(1.0, OFF / max(length(force), 1e-6))
+                d.xfrc_applied[chest, :3] = force
+                mujoco.mj_applyFT(self.m, d, force, np.zeros(3), d.xipos[chest], chest, self.C.given)
+                self.pressed = self.pressed + force
 
     def foot(self, s):
         k = FEET[s] + 1
@@ -316,11 +356,27 @@ class Living:
     def under(self, feet, brim=False):
         return hull(np.concatenate([self.C.soles(s, brim)[:, [0, 2]] for s in feet]))
 
+    def shut(self, s, ankle):
+        """how deep foot s would be in the things around, metres, at each of the PLACES beside this ankle"""
+        low = [b for b in self.close if b[1] - b[4] / 2 < SHIN and b[1] + b[4] / 2 > 0.03]
+        if not low:
+            return np.zeros(len(PLACES))
+        M = yaw(self.psi)
+        out = np.array([1 if s == 0 else -1, 1])
+        foot = (self.B.brim[s] @ (M @ self.flat[s]).T)[:, [0, 2]]
+        at = (PLACES * out) @ M[[0, 2]][:, [0, 2]].T + ankle[[0, 2]]
+        x, _, z, wide, _, thick, turn = np.array(low).T
+        p = at[:, None, None] + foot[:, None] - np.stack((x, z), 1)  # places x points x things x 2
+        c, k = np.cos(turn), np.sin(turn)
+        deep = np.minimum(wide / 2 - abs(c * p[..., 0] - k * p[..., 1]), thick / 2 - abs(k * p[..., 0] + c * p[..., 1]))
+        return np.maximum(0.0, deep.max((1, 2)) + ROOM)
+
     def plan(self, s, x, w, time, only=None):
         """where foot s should come down after so many seconds. All places within reach are compared: the weight should then lie between
         both feet, and the feet not far from how they stand. -> how bad the best one is, the place, and the way there: straight (0),
         round the other leg in front of it (1) or behind it (-1). only: no other way than this"""
         o = 1 - s
+        shut = self.shut(s, self.d.xpos[FEET[o] + 1])
         lands = []  # where one will have to stand then, if the hand goes on, and if it lets go. The longer it holds the less one thinks of that
         for y, sure in ((x, 1.0), (x - self.pressed[[0, 2]] / (self.B.total * w * w), np.exp(-self.held / 0.4))) if self.hits else ((x, 1.0),):
             p, _ = within(self.under([o]), y)
@@ -348,6 +404,7 @@ class Living:
             side = 1 if start[1] > 0 else -1
             way, able = np.where(beyond, 0, side), ~beyond | (ahead == side)
         cost = T["miss"] * np.maximum(0.0, off - T["sure"]) + T["home"] * np.linalg.norm(PLACES - [self.wide, 0.0], axis=1) + T["over"] * beyond
+        cost += np.where(shut > 0, BLOCKED[0] + BLOCKED[1] * shut, 0.0)
         cost += np.where(able & (True if only is None else way == only), 0.0, 1e3)
         cost += T["haste"] * np.maximum(0.0, far - 1.6) + T["late"] * (0.35 - time)
         i = int(cost.argmin())
@@ -367,7 +424,9 @@ class Living:
         self.alone = 0.0 if self.hits else self.alone + STEP * EVERY
         speed = np.hypot(v[0], v[2])
         self.ease = self.alone > 0.5 and speed < 0.3
-        if self.alone > 0.8 and speed < 0.3 and within(self.under([0, 1], True), x)[1] < 0.002:
+        # beside furniture there may be no room for the foot that would make it perfect: after a while, standing somehow is good enough
+        enough = self.touched and self.alone > ENOUGH
+        if self.alone > 0.8 and speed < 0.3 and within(self.under([0, 1], True), x)[1] < (0.02 if enough else 0.002):
             pass  # nobody touches the body and it is slow: the whole soles are enough
         elif out > -T["early"] and out > 0.6 * -T["early"] * (self.since < 0.3) and self.since > 0.03:
             best = None
@@ -381,7 +440,7 @@ class Living:
             self.lift(*best[1:4])
             self.swing["over"] = best[4]
             return
-        quiet = (speed < 0.06 and out < -0.01 or speed < 0.02 and out < 0) and not self.hits
+        quiet = (speed < 0.06 and out < -0.01 or speed < 0.02 and out < 0 or enough and speed < 0.15 and out < 0.02) and not self.hits
         self.calm = self.calm + STEP * EVERY if quiet else 0.0
 
     def inside(self, p):

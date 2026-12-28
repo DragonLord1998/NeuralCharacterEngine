@@ -385,6 +385,19 @@ class Body:
             if min(m.geom_contype[[c.geom1, c.geom2]]) >= FIRM
         ]
 
+    def against(self):
+        """which parts of the body touch the things around, by their numbers in PARTS, and the level direction away from those things"""
+        d, m, away = self.data, self.model, np.zeros(3)
+        pairs = {tuple(sorted((int(m.geom_bodyid[c.geom1]), int(m.geom_bodyid[c.geom2])))) for c in d.contact[: d.ncon]}
+        pairs = [(a, b) for a, b in pairs if 0 < a <= len(PARTS) < b]
+        for a, b in pairs:
+            turn = d.xmat[b].reshape(3, 3)
+            at = (d.xipos[a] - d.xpos[b]) @ turn  # in the axes of the thing
+            off = abs(at) - m.geom_size[m.body_geomadr[b]]
+            k = 0 if off[0] > off[2] else 2
+            away += turn[:, k] * np.sign(at[k])
+        return sorted({a - 1 for a, _ in pairs}), away
+
     def touching(self, folded=True):
         """how deep the limbs lie in each other or in the trunk, metres. folded: also the thighs against the trunk, as in a deep squat"""
         return max([0.0, *(deep for deep, a, b in self.contacts() if folded or not (b in THIGHS and a in (0, 1, 2, *THIGHS)))])

@@ -34,7 +34,7 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 
 - [x] Load a rigged character (glTF) and find its hips, spine, head, arms and legs by itself
 - [x] Give it a physical body: weight from its own shape, joints as strong as a person's, feet on a floor
-- [x] Keep balance when pushed or pulled, step to catch itself, fall softly and get up again
+- [x] Keep balance when pushed or pulled, step to catch itself or push off furniture, fall softly and get up again
 - [x] Blend between movements without jumps, look at things, react to touch
 - [x] Walk to a place, come along when led by the hand, stop in front of boxes
 - [x] Say how hard each joint works
@@ -54,13 +54,15 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Stands for 20 s: feet move | 0.0 mm | 0.0 mm |
 | The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
 | Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 5, 0 of 8 | 8, 8, 2 of 8 |
+| Pushed 320 times (100 to 330 N) beside ten things in a flat, mostly towards them: falls, before the furniture counted → now | 48 → 20 | 29 → 16 |
+| 40 pushes (100 to 350 N) towards a box, up to 45 cm away: falls; the others stand after at most | 4; 5.4 s | 2; 3.7 s |
 | Thrown over to 4 sides (700 N), stands again after | 8.3 to 8.9 s | 8.0 to 10.4 s |
-| Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 2.1 to 4.5 s | 3.3 to 4.5 s |
-| Thrown over by 800 N on free floor, against a sideboard, over a sofa, over a table: lies there for at most | 3.6, 3.4, 3.3, 3.9 s | 3.4, 4.0, 3.5, 4.1 s |
-| Pushed along a wall, into a corner, and from 3 m away towards a wall 10 cm thick (300 to 1500 N): the skin gets behind its face at most, until it gets up | 4.4, 3.5, 1.5 cm | 1.9, 2.6, 1.6 cm |
-| and while it gets up beside that wall | 0.6, 1.1, 0.0 cm | 0.7, 11.0, 3.8 cm |
+| Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 2.1 to 4.5 s | 3.3 to 4.1 s |
+| Thrown over by 800 N on free floor, against a sideboard, over a sofa, over a table: lies there for at most | 3.6, 3.8, 3.7, 3.1 s | 3.4, 3.6, 3.8, 3.2 s |
+| Pushed along a wall, into a corner, and from 3 m away towards a wall 10 cm thick (300 to 1500 N): the skin gets behind its face at most, until it gets up | 3.9, 3.2, 1.5 cm | 2.7, 2.5, 1.6 cm |
+| and while it gets up beside that wall | 5.2, 2.1, 0.0 cm | 0.5, 11.3, 3.8 cm |
 | Thrown over a bench and lying on it: in the first quarter of a second of getting up, deeper in the bench than it lay | 0.1 cm | 0.9 cm |
-| Thrown over a sofa or a table: hips above the floor when it begins to get up | 15, 16 cm | 16, 13 cm |
+| Thrown over a sofa or a table: hips above the floor when it begins to get up | 14, 13 cm | 12, 11 cm |
 | Lowest point of the skin under the floor: pushed, landing, getting up | 1.6, 3.8, 3.6 cm | 1.8, 3.0, 2.1 cm |
 | Thrown over 8 times by chance, while it gets up: legs in each other, arms in the trunk or a leg, skin under the floor, at most | 1.4, 3.8, 3.4 cm | 0.5, 2.9, 2.9 cm |
 | and the lowest point of its skin above the floor, in any moment, at most | 0.2 cm | 0.4 cm |
@@ -96,7 +98,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | The fastest that any joint moves: free floor, among furniture | 8.1 → 3.5, 10.8 → 5.5 m/s | 3.2 → 9.3, 5.7 → 9.7 m/s |
 | Lies there for at most: free floor | 4.4 → 4.9 s | 4.4 → 4.9 s |
 
-Among furniture 60 are too few to tell how long somebody lies there at most. Of 300 such pushes for each, 269 and 262 ended on the floor. Nobody stayed there for longer than 4.7 s; before, about one in a hundred did, for up to 6 s. Something was deeper than 10 cm in 13 % of the ways up, as before.
+Among furniture 60 are too few to tell how long somebody lies there at most. Of 300 such pushes for each, 269 and 262 ended on the floor. Nobody stayed there for longer than 4.7 s; before, about one in a hundred did, for up to 6 s. Something was deeper than 10 cm in 13 % of the ways up, as before. That was before the furniture counted for the balance; with it, the first 100 of these pushes for each gave 27 such ways of 177, against 23 of 182, and 4.6 s on the floor at most.
 
 The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 
@@ -106,7 +108,7 @@ Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with
 
 ## Still open
 
-- Harder pushes throw it over more often than they would a sporty person, and it never takes a run or holds on to anything.
+- Harder pushes throw it over more often than they would a sporty person, and it never takes a run. Against furniture it only pushes itself off, without a hand that is seen to reach for it, and it never holds on to anything.
 - Pushed while a movement has it sitting or lying, it tries to stand, and usually falls.
 - The physics lets an upper arm go through the upper chest. If it comes to rest like that, or with an arm across the throat, it begins to get up from there.
 - In a narrow place between furniture there is not always room for hands and knees. Then a hand or a foot can still reach up to 23 cm into it on the way up, and arms or legs go up to 25 cm into the body (the table above). Close to a bare wall it is up to 11 cm.
