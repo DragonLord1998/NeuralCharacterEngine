@@ -11,16 +11,20 @@ from functools import lru_cache
 from itertools import combinations
 
 import numpy as np
-from others import ALL, character
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from openings import around, openings, poses
+from others import ALL, EXAMPLES, character
 
 import nce
 from nce import Engine, moves
 from nce.body import without_sheets
 from nce.engine import FADE
+from nce.gltf import Glb
 from nce.limbs import Fade
 from nce.rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
 from nce.rise import depth
-from nce.many import Skin, joints
+from nce.many import Skin, dots, joints, units
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
@@ -82,6 +86,68 @@ def test_weight_of_an_open_skin():
     f = Engine(d)
     print(f"      {e.weight:.1f} kg closed, {f.weight:.1f} kg without the top of the head and the soles")
     assert e.closed and not f.closed and abs(f.weight / e.weight - 1) < 0.08
+
+
+def test_the_suit_covers(who="alex"):
+    """the suit is one piece without holes and folds: it ends only at the neck, the sleeves and the legs, and there it is sewn to the skin, point by
+    point with the same bones, so that no gap can open in any pose. And no face is turned against its normals, which would be seen as a dark spot"""
+    c, g = character(who), Glb(EXAMPLES / f"{who}.glb")
+    of = {name: c.faces[a:b] for name, a, b in c.parts}
+    _, same = np.unique(np.round(c.points, 5), axis=0, return_inverse=True)  # points of the seams are there twice
+    same, suit, skin = same.ravel(), of["suit"], of["skin"]
+    edges = np.sort(same[np.concatenate((suit[:, [0, 1]], suit[:, [1, 2]], suit[:, [2, 0]]))], 1)
+    edges, faces = np.unique(edges, axis=0, return_counts=True)
+    rim = edges[faces == 1]
+    hems = coo_matrix((np.ones(len(rim)), rim.T), shape=(len(c.points),) * 2)
+    hems = len(np.unique(connected_components(hems, directed=False)[1][rim]))
+    carried = np.zeros((len(c.points), len(c.names)))
+    np.add.at(carried, (np.arange(len(carried))[:, None], c.bones), c.weights)
+    sewn = [
+        min((abs(carried[i] - carried[j]).max() for j in np.unique(skin[same[skin] == k])), default=1.0)
+        for i in np.unique(suit)
+        for k in [same[i]]
+        if k in rim
+    ]
+    q = next(q for m in g.json["meshes"] for q in m["primitives"] if g.json["materials"][q["material"]]["name"] == "suit")
+    x, n, f = g.array(q["attributes"]["POSITION"]), g.array(q["attributes"]["NORMAL"]), g.array(q["indices"]).reshape(-1, 3).astype(int)
+    turned = units(np.cross(x[f[:, 1]] - x[f[:, 0]], x[f[:, 2]] - x[f[:, 0]]))
+    along = dots(turned, units(n[f].sum(1)))
+    print(
+        f"      {hems} hems, seams {max(sewn):.4f} apart in what moves them; faces at most {np.degrees(np.arccos(along.min())):.0f} degrees off their normals"
+    )
+    assert hems == 5 and faces.max() == 2 and max(sewn) < 1e-3 and along.min() > 0.5
+
+
+def test_nobody_sees_inside(who="alex"):
+    """there is no skin under the suit: a hole in it would show the inside of the model. Pictures from all round, in poses that pull at the suit, in
+    movements and on the way up from the floor; and once with a hole cut into the belly, to see that this test finds one"""
+    e, ways = fresh(who), around(48)
+    c, rig = e.character, e.rig
+    seen = lambda R, k, **more: openings(c, rig.skin(R, rig.joints(R, rig.base)), ways[k % 4 :: 4], **more)
+    made = {name: int(seen(R, k).sum()) for k, (name, R) in enumerate(poses(rig).items())}
+    moving = {}
+    for name in ("stretch", "bow"):
+        e.place(0, 0)
+        e.play(name)
+        go(e, 1.2, every=1000)
+        moving[name] = e.last[0]
+    e.place(0, 0)
+    shove(e, 700, 0.0)
+    go(e, 20, until=("getting up",), every=1000)
+    way = way_up(e)[0]
+    moving |= {f"getting up {share:.0%}": way[int(share * len(way))] for share in (0.1, 0.3, 0.5)}
+    folds = {name: (int(seen(R, k).sum()), int(seen(R, k, size=8).sum())) for k, (name, R) in enumerate(moving.items())}
+    a, b = next((a, b) for n, a, b in c.parts if n == "suit")
+    middle = rig.skin(rig.stand, rig.J)[c.faces].mean(1)
+    belly = middle[a:b][abs(middle[a:b, :2] - [0, 1.01]).max(1) < 0.03]
+    hole = np.linalg.norm(middle - belly[belly[:, 2].argmax()], axis=1) < 0.05
+    hole[:a] = hole[b:] = False
+    cut = seen(rig.stand, 0, faces=c.faces[~hole])
+    print(
+        f"      {len(made)} poses, 12 pictures of each: {sum(made.values())} places show the inside; with a hole in the belly {cut.sum()}, in {(cut > 0).sum()} of 12"
+    )
+    print("      in movements, 4 mm wide and 1 cm wide: " + ", ".join(f"{name} {few} and {many}" for name, (few, many) in folds.items()))
+    assert not any(made.values()) and not any(many for _, many in folds.values()) and (cut > 0).sum() > 2, (made, folds)
 
 
 def test_stands_still(who="alex"):

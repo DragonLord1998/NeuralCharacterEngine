@@ -77,6 +77,33 @@ def normals(x, tri):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
+def rounded(x, tri, on, wide=0.26, full=0.35, end=0.7):
+    """Firm fabric spans smoothly over the tips of the chest. Around the foremost of these points on each side every point moves
+    onto a curved surface through its neighbourhood: wholly up to `full` from there, and less and less until `end`. In decimetres."""
+    n, new = normals(x, tri), x.copy()
+    around = np.linalg.norm(np.cross(x[tri[:, 1]] - x[tri[:, 0]], x[tri[:, 2]] - x[tri[:, 0]]), axis=1)
+    area = np.bincount(tri.ravel(), np.repeat(around, 3), len(x))  # points stand closer at the tips, and must not count for more there
+    for side in (1, -1):
+        mine = np.flatnonzero(on & (x[:, 0] * side > 0))
+        d = x[mine] - x[mine[x[mine, 2].argmax()]]
+        close = np.linalg.norm(d, axis=1) < 0.4
+        out = n[mine[close & (n[mine, 2] > 0.2)]].mean(0)
+        out /= np.linalg.norm(out)
+        a = np.cross(out, [0, 1.0, 0])
+        a /= np.linalg.norm(a)
+        flat, high = np.c_[d @ a, d @ np.cross(out, a)], d @ out
+        far = np.linalg.norm(flat, axis=1)
+        near = (n[mine] @ out > 0.1) & (abs(high) < 0.9) & (far < end + 3 * wide)
+        for i in np.flatnonzero(near & (far < end)):
+            e = flat[near] - flat[i]
+            w = np.sqrt(area[mine[near]] * np.exp(-(e**2).sum(1) / 2 / wide**2))[:, None]
+            surface = np.c_[np.ones(len(e)), e, e**2, e[:, :1] * e[:, 1:]]
+            there = np.linalg.lstsq(surface * w, high[near] * w[:, 0], rcond=None)[0][0]
+            t = np.clip((far[i] - full) / (end - full), 0, 1)
+            new[mine[i]] += out * (there - high[i]) * (1 - t * t * (3 - 2 * t))
+    return new
+
+
 def main(folder):
     folder.mkdir(parents=True, exist_ok=True)
     x, uv, faces, group = [], [], defaultdict(list), None
@@ -124,6 +151,7 @@ def main(folder):
     x = smooth(x, body, suit, 14)
     tri = np.concatenate((body[:, [0, 1, 2]], body[:, [0, 2, 3]]))
     x += normals(x, tri) * np.where(suit, 0.05, 0)[:, None]
+    x = rounded(x, tri, suit & is_("chest", "belly", "collar_l", "collar_r"))
 
     parts = []
     on = suit[body].sum(1) >= 3
