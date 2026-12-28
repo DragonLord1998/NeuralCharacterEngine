@@ -9,7 +9,7 @@ import numpy as np
 from .many import dots, units
 from .rig import ARMS, CHEST, HEAD, LEGS, NECK, SIDE
 
-FAR = 28  # directions ahead, and as many behind
+COARSE, CLOSE = 28, 40  # directions ahead, and as many behind: the close net finds more, and takes twice as long
 LONG = 0.5, 0.75, 0.97  # how far stretched
 TURNS = -1.6, -0.8, 0.0, 0.8, 1.6  # how far the elbow is turned aside
 STEP = 0.30  # metres that an elbow or a finger tip moves at most from one moment to the next
@@ -64,11 +64,11 @@ def passed(f, g, thick):
 
 
 class Arms:
-    def __init__(self, rig, limbs):
-        self.rig, self.limbs = rig, limbs
+    def __init__(self, rig, limbs, many=COARSE):
+        self.rig, self.limbs, self.work = rig, limbs, (many / COARSE) ** 1.5
         self.all = []  # for both sides: wrists, which way the elbows point, elbows, finger tips; seen from the shoulder in the axes of the chest
-        k = np.arange(2 * FAR) + 0.5
-        high, a = 1 - k / FAR, np.pi * (1 + 5**0.5) * k
+        k = np.arange(2 * many) + 0.5
+        high, a = 1 - k / many, np.pi * (1 + 5**0.5) * k
         ways = np.stack((np.sqrt(1 - high**2) * np.cos(a), high, np.sqrt(1 - high**2) * np.sin(a)), 1)  # evenly all round: out, up, ahead
         ways = ways[(ways[:, 0] > -0.75) & (ways[:, 2] > -0.75) & (ways[:, 0] + ways[:, 2] > -1.1)]  # where a shoulder lets it point
         for s in (0, 1):
@@ -117,19 +117,20 @@ class Arms:
 
     def way(self, s, first, last, R, P, walls, other=None):
         """from the first pose to the last one while the body goes through these moments. Pauses again and again.
-        walls: points -> how deep they are in the things around. -> the poses, and how deep it is in something at the worst"""
+        walls: points -> how deep they are in the things around. -> the poses, and how deep it is in something at the worst; THROUGH, if it has to go
+        through something"""
         every, count = np.concatenate((self.all[s], first[None], last[None])), len(self.all[s])
         cost, gaps = [], []
         for k in range(0, len(R), 2):
             now = slice(k, k + 2)
             c, g, wide = self.in_the_way(s, every, R[now], P[now], other=None if other is None else other[now])
             if walls:
-                yield 1.5
+                yield 1.5 * self.work
                 C, at = R[now, CHEST], P[now, CHEST] + R[now, CHEST] @ (self.rig.rest[ARMS[s][1]] - self.rig.rest[CHEST])
                 c = c + np.maximum(0.0, walls(at[:, None, None] + every[:, [2, 0, 3]] @ C.swapaxes(1, 2)[:, None])).max(2)
             cost += list(c)
             gaps += list(g)
-            yield 1.5
+            yield 1.5 * self.work
         cost = np.array(cost, "f4")
         moves = self.moves[s]
         ends = [self.move(p[None], every[:count])[0] for p in (first, last)]
@@ -155,12 +156,13 @@ class Arms:
             sums = new
             came.append(back)
             if k % 2 == 0:
-                yield 2
+                yield 2 * self.work
         ways = [count + 1]
         for back in came[::-1]:
             ways.append(int(back[ways[-1]]))
         ways = ways[::-1]
-        return every[ways], float(max(c[k] for c, k in zip(cost[2:-1], ways[2:-1])))
+        through = any(passed(f[:, :, a], g[:, :, b], wide) for f, g, a, b in zip(gaps, gaps[1:], ways, ways[1:]))
+        return every[ways], THROUGH if through else float(max(c[k] for c, k in zip(cost[2:-1], ways[2:-1])))
 
     def seen(self, s, poses, R, P):
         """the middle of the upper arm, elbow and finger tips in the room"""

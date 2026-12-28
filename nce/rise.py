@@ -20,13 +20,13 @@ from .limbs import JOINTS, Moment, Way, low
 from .living import around, walls_solid
 from .many import Many, Skin, dots, eases, joints, rots, square, units
 from .motion import matrices, toward
-from .reach import Arms, pose, smooth
+from .reach import CLOSE, Arms, pose, smooth
 from .rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
 from .turns import UP, cross, length, level, quats, rot, unit, vectors, yaw
 
 REST, THOUGHT = 1.5, 100  # seconds that somebody lies there at least, and milliseconds of thinking in each of them
-PATIENCE, LONGER, BAD = 2.6, 4.2, 0.05  # seconds after which the best way found so far is taken, and if it is as bad as that
-LONGEST, WORST = 4.3, 4.8  # seconds after which nobody lies there any longer, however long it took to come to rest, and if the way is bad
+PATIENCE, LONGER, BAD = 2.6, 4.0, 0.05  # seconds after which the best way found so far is taken, and if it is as bad as that
+LONGEST, WORST = 4.3, 4.4  # seconds after which nobody lies there any longer, however long it took to come to rest, and if the way is bad
 EARLY, LATER = 26, 22  # so many moments of the first bit of the way, and of the rest, are checked beforehand
 LOOKS = EARLY + LATER
 MOST = 0.35  # metres that anything is lifted at most to keep it out of the floor
@@ -46,7 +46,7 @@ ROUNDS = 12  # so often what is in the way is pushed a little farther
 WAYS = 6  # so many of them are looked at closely, if the first ones do not go well
 UNKNOWN = 0.04  # what one thinks of a way that has not been looked at: it is, if the others are worse
 FINE = 0.03  # a route as good as this is taken at once
-LAID = "name times long looks near soft edge moments spot lift swing spread tilt way fold hops carry".split()  # what `lay` sets
+LAID = "name times long looks near soft edge moments spot lift swing spread tilt way fold hops carry net".split()  # what `lay` sets
 ROUTES, SAMPLES, KNOTS = 5, 15, 11  # so many ways and directions are tried, at so many moments each; moments for which the arms look for a way
 ASIDE, APART = np.cos(0.6), 0.45  # another way to try is turned at least so far from the ones before, or begins so far from them
 SIDES, AT_ONCE, LOOKED = 24, 48, 8  # directions to get up in; so many places are held against the things around in one piece, in so many pieces
@@ -236,7 +236,7 @@ class Routes:
         (left, *low_), (right, *high) = np.percentile(head, (3, 97), axis=0)
         self.head = middle = 0.5 * np.array([left + right, low_[0] + high[0], low_[1] + high[1]])
         self.limbs = Limbs(body.rounds() + [(PART["head"], HEAD, middle - 0.02 * UP, middle + 0.02 * UP, 0.5 * (right - left))])
-        self.rig, self.arms = rig, Arms(rig, self.limbs)
+        self.rig, self.arms, self.careful = rig, Arms(rig, self.limbs), Arms(rig, self.limbs, CLOSE)
         # points of the skin that are watched, and what is changed when they are too low: 0 the hips, 1 to 4 where a foot or a hand is,
         # 5 to 8 to which side a knee or an elbow points
         some = np.arange(len(rig.v))[:: max(1, len(rig.v) // 1600)]
@@ -421,33 +421,47 @@ class Up:
         options = yield from self.choose(things)
         # the usual ones first, and early on also the other way to get up
         order = sorted((k + 1.5 * j, k, j) for k in range(len(options)) for j in range(len(TRIES)))
-        left, ways, looked = [(options[k], TRIES[j]) for _, k, j in order], [], 0
+        left, ways, again, looked = [(options[k], TRIES[j]) for _, k, j in order], [], [], 0
         while True:
-            least = min((way[0] for way in ways), default=np.inf)
-            if left and least > UNKNOWN * (1 + 0.25 * len(ways)) and not (self.late and ways):
-                option, how = left.pop(0)
-                self.lay(option, how)
-                yield 5
-                ways.append([self.rough() + 0.006 * (option[0] - options[0][0]), option, how, None])
-                yield 6
-                continue
-            way = next(way for way in ways if way[0] == least)
-            bad, option, how, laid = way
-            if laid is None:
-                self.lay(option, how)
-                yield 5
-                yield from self.settle()
-                way[0] = max(bad, (yield from self.free_arms()))
-                way[3] = {k: getattr(self, k) for k in LAID}
-                yield 0.5
-                continue
+            if again and looked % 2 == 0:  # after two that went wrong the better one gets a second chance, with the close net for its arms
+                way = min(again, key=lambda way: way[0])
+                again.remove(way)
+                laid = (yield from self.arrange(*way[1:], self.routes.careful))[1]
+            else:
+                least = min((way[0] for way in ways), default=np.inf)
+                if left and least > UNKNOWN * (1 + 0.25 * len(ways)) and not (self.late and ways):
+                    option, how = left.pop(0)
+                    self.lay(option, how)
+                    yield 5
+                    ways.append([self.rough() + 0.006 * (option[0] - options[0][0]), option, how, None])
+                    yield 6
+                    continue
+                way = next(way for way in ways if way[0] == least)
+                bad, option, how, laid = way
+                if laid is None:
+                    far, way[3] = yield from self.arrange(option, how, self.routes.arms)
+                    way[0] = max(bad, far)
+                    continue
+                way[0] = np.inf
             self.__dict__.update(laid)
-            yield from self.clear(laid)
+            own = yield from self.clear(laid)
             looked += 1
             if self.best[0] < FINE * (1 + 0.25 * looked) or looked == WAYS:
                 return
-            way[0] = np.inf
+            if own > BAD and laid["net"] is self.routes.arms:
+                again.append((own, option, how))
             yield 2
+
+    def arrange(self, option, how, net):
+        """lays a way and lets its arms find theirs; where they find none in a coarse net, in the close one. -> how bad they are, and what `lay` sets"""
+        self.lay(option, how)
+        yield 5
+        yield from self.settle()
+        self.net, bad = net, (yield from self.free_arms(net))
+        if bad > BAD and net is self.routes.arms:
+            self.net, bad = self.routes.careful, (yield from self.free_arms(self.routes.careful))
+        yield 0.5
+        return bad, {k: getattr(self, k) for k in LAID}
 
     @property
     def late(self):
@@ -514,8 +528,9 @@ class Up:
             legs = legs + self.walls(R, P, t)[0][:, [0, 1, 4]].max(1)
         return float((legs - legs[0] * (t < 0.3) + 0.5 * self.over_legs + 0.2 * high + 0.04 * np.maximum(0.0, fast - 2.0)).max())
 
-    def free_arms(self):
-        """finds a way for both arms on the first bit, first for the one that lies lower. -> how deep one of them is in something at the worst"""
+    def free_arms(self, net):
+        """finds a way for both arms on the first bit, first for the one that lies lower. net: the poses they may go through.
+        -> how deep one of them is in something at the worst"""
         t, routes, worst, other = np.linspace(0, self.times[1], KNOTS), self.routes, 0.0, None
         m = self.changed(self.plain(t, arms=False), t)
         R, _, P = self.pose(m, t)
@@ -524,9 +539,9 @@ class Up:
         walls = (lambda points: depth(points[..., None, :], near) + THICK[6:9]) if len(near) else None
         yield 4
         for s in sorted((0, 1), key=lambda s: P[0, ARMS[s][1], 1]):
-            poses, bad = yield from routes.arms.way(s, *self.fold.arms[s], R, P, walls, other)
+            poses, bad = yield from net.way(s, *self.fold.arms[s], R, P, walls, other)
             self.fold.reached[s] = smooth(poses)
-            other, worst = routes.arms.seen(s, poses, R, P), max(worst, bad)
+            other, worst = net.seen(s, poses, R, P), max(worst, bad)
         return worst
 
     def choose(self, things):
@@ -692,7 +707,8 @@ class Up:
             yield 4
 
     def clear(self, laid):
-        """what is too low is lifted, softly before and after. Pauses three times in every look at the whole way, and remembers the best one"""
+        """what is too low is lifted, softly before and after. Pauses three times in every look at the whole way, and remembers the best one.
+        -> how bad it is, if that is not because of the things around"""
         t, limbs = self.looks, self.routes.limbs
         self.lift, self.swing, self.spread = np.zeros((LOOKS, 9)), np.zeros((LOOKS, 4)), np.zeros((LOOKS, 4, 3))
         plain = self.plain(t)
@@ -716,7 +732,7 @@ class Up:
             walls = self.walls(R, P, t)
             bad = float(need.max() + max(0.0, deep.max() - 0.005) + 0.04 * max(0.0, fast.max() - HASTE) + max(0.0, walls[0].max() - 0.01))
             if best is None or bad < best[0]:
-                best, step = (bad, *self.found), 1.0
+                best, step = (bad, *self.found, float(walls[0].max())), 1.0
                 if bad < self.best[0]:
                     self.best = bad, laid, self.found
                 if bad < 0.008:
@@ -735,6 +751,7 @@ class Up:
             for j in range(4):  # a knee or an elbow swings up, always round the same way
                 way = ways[:, j] - 2 * np.pi * np.round(ways[self.lift[:, 5 + j].argmax(), j] / (2 * np.pi))
                 self.swing[:, j] = flat[:, j] * np.clip(way, -9 * self.lift[:, 5 + j], 9 * self.lift[:, 5 + j])
+        return best[0] if best[-1] < BAD else 0.0
 
     def walls(self, R, P, t):
         """how deep the four limbs and the trunk are in the things around at every moment, and for the limbs where, and the way out. What is in
