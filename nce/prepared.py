@@ -30,9 +30,13 @@ def sum_of(data):
 
 @lru_cache(None)
 def sum_of_code():
-    """None if only compiled files are there: then nobody can say whether a prepared file fits"""
+    """None if nobody can say whether a prepared file fits: only compiled files are there, without the sum that tools/freeze.mjs puts beside them"""
     try:
         return sum_of(b"".join(pkgutil.get_data(__package__, name).replace(b"\r\n", b"\n") for name in MADE_BY))
+    except OSError:
+        pass
+    try:
+        return pkgutil.get_data(__package__, "code.sum").decode()
     except OSError:
         return None
 

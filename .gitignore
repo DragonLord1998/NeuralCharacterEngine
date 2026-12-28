@@ -9,3 +9,10 @@ private/
 .env
 build/
 *.egg-info/
+# made by tools/freeze.mjs
+js/start/*
+!js/start/README.md
+!js/start/licences/
+js/start/licences/cpython-parts.rst
+js/start/licences/musl.txt
+js/start/licences/numpy.txt

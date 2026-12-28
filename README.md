@@ -44,6 +44,19 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 
 Everything here is also at `https://dragonlord1998.github.io/NeuralCharacterEngine/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: the characters (`examples/alex.glb`) with what the engine has to know about them ([prepared beforehand](docs/engine.md#ready-beforehand)), and the modules of Python for [Pyodide](https://pyodide.org) with what they need in a browser. `browser.json` says what there is to load, and [docs/browser.md](docs/browser.md) how it goes together. It is the same engine: a fall and getting up again end within 0.3 mm of where they end natively. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
 
+A copy of this folder on a server of your own can do it in one call. It starts Python, MuJoCo and somebody in a worker, and gives the bones 30 times a second:
+
+```js
+import { startEngine } from './NeuralCharacterEngine/js/engine.js';
+
+const engine = await startEngine({ character: 'alex.glb', onmoment: ({ time, state, bones }) => {} });
+engine.say({ walk: [0, 2] });
+```
+
+Before that, `node tools/freeze.mjs` has to run once in the folder. It makes `js/start`, 26 MB with Python, NumPy, MuJoCo and the engine, all compiled. That is not in this repository, and the page above does not have it yet. More Python can live beside the engine, a home for example: [docs/browser.md](docs/browser.md).
+
+The call was tested in Chromium and in WebKit, the engine of Safari, both without a window on Linux. That WebKit has no WebGPU, so the test covers JavaScript, workers and WebAssembly, and says nothing about pictures drawn with WebGPU in Safari.
+
 ## Measured
 
 By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. The two characters are of different makers and have different skeletons; both are 1.66 m tall.
@@ -148,7 +161,7 @@ The six movements in `examples/moves` are made of rules by `nce/moves.py` and ar
 
 ## Built on
 
-[MuJoCo](https://github.com/google-deepmind/mujoco) by Google DeepMind does the physics (Apache License 2.0), with [NumPy](https://numpy.org) and [SciPy](https://scipy.org) (BSD licences). They are installed by `pip`; nothing of theirs is copied into this repo. The page uses no library.
+[MuJoCo](https://github.com/google-deepmind/mujoco) by Google DeepMind does the physics (Apache License 2.0), with [NumPy](https://numpy.org) and [SciPy](https://scipy.org) (BSD licences). They are installed by `pip`; nothing of theirs is copied into this repo. In a browser, `node tools/freeze.mjs` fetches the MuJoCo that DeepMind builds for it, [Pyodide](https://pyodide.org) (Mozilla Public License 2.0), which is CPython for the browser, and the NumPy built for that; [js/start/README.md](js/start/README.md) names the versions, the sources and all licences.
 
 ## Licence
 

@@ -7,6 +7,8 @@ pull, and going over from one movement into another. There they are worked out i
 It needs the stand-in for MuJoCo that lies in js/python, and its bridge (js/physics.js). tests/browser.mjs compares everything with the
 Python that runs elsewhere."""
 
+import json
+
 import js
 import mujoco
 import numpy as np
@@ -108,3 +110,30 @@ def install():
 
     living.Balance = body.Balance = Balance
     engine.Fade = limbs.Fade = Fade
+
+
+class Door:
+    """between a page and a module such as live.py. Only text and bytes go through it (js/start.js is on the other side)"""
+
+    def __init__(self, world):
+        self.world = world
+        self.step = world.step
+
+    def begin(self, files, options):
+        self.world.begin({name: bytes(b) for name, b in files.to_py().items()}, json.loads(options))
+
+    def give(self, name, data):
+        self.world.give(name, data.to_bytes() if data else None)
+
+    def say(self, orders):
+        self.world.say(json.loads(orders))
+
+    def news(self):
+        """-> text with a list of heads, and all numbers behind each other; `size` says how many bytes belong to a head"""
+        heads, data = [], []
+        for head, numbers in self.world.news():
+            if numbers is not None:
+                head = dict(head, size=len(numbers))
+                data.append(numbers)
+            heads.append(head)
+        return json.dumps(heads, separators=(",", ":")), b"".join(data)

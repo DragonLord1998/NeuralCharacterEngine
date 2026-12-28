@@ -1,0 +1,63 @@
+# Makes js/start (Python, NumPy, MuJoCo and the compiled engine, as a page needs them), looks whether somebody can live in it and that nothing of
+# the computer it was made on is in it, and puts the whole folder online.
+#
+# The last step waits: it runs as soon as the pages of this repository come from "GitHub Actions" (Settings, Pages) and the variable PAGE of the
+# repository is "workflow" (Settings, Secrets and variables, Actions, Variables).
+name: page
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: page-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+      # What is frozen stays the same file until its recipe changes, so whoever has been here before does not load it again
+      - uses: actions/cache@v6
+        with:
+          path: |
+            js/start/*.mjs
+            js/start/*.js
+            js/start/*.wasm
+            js/start/*.zip
+            js/start/*.gz
+            js/start/sums.json
+            js/start/licences/cpython-parts.rst
+            js/start/licences/musl.txt
+            js/start/licences/numpy.txt
+            build/fetched
+          key: start-${{ hashFiles('tools/freeze.mjs') }}
+      - run: node tools/freeze.mjs
+      - run: node tests/start.mjs
+      - name: Everything of the repository, and js/start
+        run: |
+          mkdir _site
+          git archive HEAD | tar x -C _site
+          cp -r js/start/. _site/js/start/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  online:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.PAGE == 'workflow'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - id: page
+        uses: actions/deploy-pages@v5
