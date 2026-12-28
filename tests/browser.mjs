@@ -60,7 +60,7 @@ const began = process.cpuUsage().user,
   spent = (process.cpuUsage().user - began) / 1e6,
   native = JSON.parse(execFileSync(process.env.PYTHON || 'python3', [trial, character], { maxBuffer: 1e8 }));
 // Off balance the smallest rounding grows, as in the real world: there the way has to be alike, and the end the same.
-const most = { 'a push': 0.005, 'after it': 0.03, 'a fall': 0.1, 'on the floor and up': Infinity };
+const most = { 'a push': 0.005, 'after it': 0.03, 'a fall': 0.1, 'on the floor and up': Infinity, 'against a box': 0.03, 'and away from it': 0.15 };
 for (const [name, [rows, state]] of Object.entries(native)) {
   const far = Math.max(...rows.flatMap((r, i) => r.map((v, k) => Math.abs(v - page[name][0][i][k])))),
     there = page[name][1];
@@ -69,5 +69,5 @@ for (const [name, [rows, state]] of Object.entries(native)) {
     `${name.padEnd(30)} at most ${(far * 1000).toFixed(3)} mm beside the native engine, ${state}${there === state ? '' : `, but ${there} here`}`,
   );
 }
-console.log(`    21.5 s of this life took ${spent.toFixed(1)} s in WebAssembly`);
+console.log(`    26.5 s of this life took ${spent.toFixed(1)} s in WebAssembly`);
 process.exit(bad ? 1 : 0);

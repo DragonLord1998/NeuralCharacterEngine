@@ -38,6 +38,11 @@ def trial(path):
     e.push("chest", None, (700, 0, 300))
     run("a fall", 60)
     run("on the floor and up", 600)
+    e.place(0, 0, 0)
+    e.boxes([[0, 0.45, 0.62, 1.2, 0.9, 0.5, 0]])
+    e.push("chest", None, (0, 0, 260))
+    run("against a box", 40)
+    run("and away from it", 260)
     return out
 
 

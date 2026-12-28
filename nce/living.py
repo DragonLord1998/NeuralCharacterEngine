@@ -316,7 +316,9 @@ class Living:
         """Whoever has stumbled against furniture is held up by it: by all that pushes from outside, less what the floor does. And with their
         hands they push themselves off it, until their weight is over their feet again"""
         d, (parts, away) = self.d, self.B.against() if self.phase != FALL else ([], None)
-        now = np.clip((d.qfrc_constraint[:3] - self.C.force.sum(0)) * [1, 0, 1], -LEANS, LEANS) if parts else np.zeros(3)
+        now = np.zeros(3)
+        if parts and hasattr(d, "qfrc_constraint"):  # a page may still have an older js/python/mujoco for some minutes: then only the hands help
+            now = np.clip((d.qfrc_constraint[:3] - self.C.force.sum(0)) * [1, 0, 1], -LEANS, LEANS)
         self.propped += (now - self.propped) * (1 - np.exp(-STEP * EVERY / SOFTLY))
         self.beside = PUSHES if parts else max(0.0, self.beside - STEP * EVERY)
         if parts:
