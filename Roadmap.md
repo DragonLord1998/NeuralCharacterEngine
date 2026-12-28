@@ -20,6 +20,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] A character creator in the browser, in `creator/`: shape, pose, softness, skin, eyes and hair of Alex in the suit
 - [x] The creator has a layout of its own for iPhone and one for iPad: a tape measure or a panel, two fingers to zoom, hold and pull
 - [x] The address of this repo opens the character creator
+- [x] A picture that stands for the character creator on other pages (`creator/cover.webp`)
 
 ## In progress
 
