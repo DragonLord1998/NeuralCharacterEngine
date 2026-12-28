@@ -19,6 +19,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Whoever gets up beside a wall moves away from it on the way, instead of reaching into it
 - [x] A character creator in the browser, in `creator/`: shape, pose, softness, skin, eyes and hair of Alex in the suit
 - [x] The creator has a layout of its own for iPhone and one for iPad: a tape measure or a panel, two fingers to zoom, hold and pull
+- [x] The address of this repo opens the character creator
 
 ## In progress
 

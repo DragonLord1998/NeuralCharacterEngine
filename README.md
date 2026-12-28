@@ -2,6 +2,10 @@
 
 Brings any rigged character to life: balance, pushes, falls, getting up, blending, gaze and touch.
 
+**[Open the demo](https://dragonlord1998.github.io/NeuralCharacterEngine/)**. The character creator: 46 sliders for body and face of Alex, sizes in cm, poses, softness, skin, eyes and hair. The engine itself, with balance, pushes, falls and getting up, can be tried in the [flat of NeuralStudio](https://dragonlord1998.github.io/NeuralStudio/#flat). It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
+
+[![The character creator: Alex in the suit, with sizes in cm and sliders for body and face](docs/demo.webp)](https://dragonlord1998.github.io/NeuralCharacterEngine/)
+
 **Status: works, and is young.** A character with a skeleton, two arms and two legs stands, moves, walks, is pushed and pulled, catches itself with steps, falls when it is too much, and gets up again. There is no recorded movement and no trained network in it: everything is worked out from the shape of the character, on an ordinary processor.
 
 **Where it stands (28 December 2026):** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page, and a character creator for Alex with its own layouts for iPhone and iPad. The ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
@@ -36,7 +40,7 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 
 <https://dragonlord1998.github.io/NeuralCharacterEngine/creator/> shapes Alex in the browser: 46 sliders for body and face, sizes in cm to type in, poses by pulling a hand or a foot, softness to paint, skin, eyes and hair. Figures are saved as files, and the surface goes to other programs as OBJ. Alex always wears the suit there. It needs WebGPU. What is in the folder: [creator/README.md](creator/README.md). On an iPhone there is a tape measure under the thumb, on an iPad a panel with all sliders of a region: [how it works](creator/README.md#on-an-iphone-and-an-ipad).
 
-## What works
+## Completed
 
 - [x] Load a rigged character (glTF) and find its hips, spine, head, arms and legs by itself
 - [x] Give it a physical body: weight from its own shape, joints as strong as a person's, feet on a floor
@@ -44,7 +48,24 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 - [x] Blend between movements without jumps, look at things, react to touch
 - [x] Walk to a place, come along when led by the hand, stop in front of boxes
 - [x] Say how hard each joint works
-- [ ] Later: a small network that learns to balance
+
+## Planned
+
+In progress:
+
+- [ ] Ankles that bend no farther than real ones
+- [ ] `startEngine` from the page of this repository, without a copy of it
+
+Next:
+
+- [ ] Creator: muscles that rise under the skin
+- [ ] Creator: figures that NeuralStudio and the cloth designer can open
+- [ ] Creator: tried on a real iPad
+- [ ] Pushed while walking, more steps and fewer falls
+- [ ] Better ways up from the floor in narrow places
+- [ ] A small network that learns to balance
+
+The full list, brought up to date with every change: [Roadmap.md](Roadmap.md).
 
 ## From a web page, while it runs
 
@@ -144,15 +165,15 @@ Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with
 
 Seven repos that fit together. Each one is meant to work alone, and all of them will share one character format and one motion format.
 
-| Repo | What it does |
-| --- | --- |
-| **NeuralCharacterEngine** (you are here) | Loads a character and moves it: balance, pushes, falls, getting up, blending, gaze, touch |
-| [NeuralBody](https://github.com/DragonLord1998/NeuralBody) | Soft tissue, muscles, tendons, ribs and lungs, and how much blood and sweat reach the skin |
-| [NeuralShaders](https://github.com/DragonLord1998/NeuralShaders) | How a character looks: skin, eyes, lips, nails, hair, sweat and wetness |
-| [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion) | Turns text into animations that are cleaned, looped and ready to blend |
-| [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) | Cuts, sews and simulates clothes: fabrics, zips, buttons, belts, straps, elastic |
-| [NeuralHome](https://github.com/DragonLord1998/NeuralHome) | A furnished flat where a character can use everything |
-| [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) | Puts all parts together in one app |
+| Repo | What it does | Demo |
+| --- | --- | --- |
+| **NeuralCharacterEngine** (you are here) | Loads a character and moves it: balance, pushes, falls, getting up, blending, gaze, touch | [open](https://dragonlord1998.github.io/NeuralCharacterEngine/) |
+| [NeuralBody](https://github.com/DragonLord1998/NeuralBody) | Soft tissue, muscles, tendons, ribs and lungs, and how much blood and sweat reach the skin | [open](https://dragonlord1998.github.io/NeuralBody/) |
+| [NeuralShaders](https://github.com/DragonLord1998/NeuralShaders) | How a character looks: skin, eyes, lips, nails, hair, sweat and wetness | [open](https://dragonlord1998.github.io/NeuralShaders/) |
+| [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion) | Turns text into animations that are cleaned, looped and ready to blend | [open](https://dragonlord1998.github.io/NeuralMotion/) |
+| [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) | Cuts, sews and simulates clothes: fabrics, zips, buttons, belts, straps, elastic | [open](https://dragonlord1998.github.io/NeuralCloth/) |
+| [NeuralHome](https://github.com/DragonLord1998/NeuralHome) | A furnished flat where a character can use everything | [open](https://dragonlord1998.github.io/NeuralHome/) |
+| [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) | Puts all parts together in one app | [open](https://dragonlord1998.github.io/NeuralStudio/) |
 
 ## Characters
 
