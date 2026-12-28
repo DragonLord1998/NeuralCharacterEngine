@@ -27,7 +27,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 
 ## Next
 
-- [ ] Creator: tried on a real iPhone and iPad
+- [ ] Creator: tried on a real iPad (it runs on a real iPhone)
 - [ ] Creator: muscles that rise under the skin, and figures that NeuralStudio can open
 - [ ] A push while walking ends in steps more often, and less often on the floor
 - [ ] Fewer ways up that go wrong in narrow places

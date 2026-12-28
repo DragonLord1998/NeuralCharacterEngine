@@ -16,7 +16,7 @@ Both have a layout of their own, in `touch.js` and `touch.css`; it takes iOS or 
 - One finger turns the figure, two zoom and move the picture. In Shape a finger that rests on the skin for a moment takes hold of it; a swipe only turns.
 - Save and Export open the share sheet, where the device offers it for these files.
 
-`?ui=touch` and `?ui=desk` show a layout on another device. Tested with touches in Chromium at the sizes of both, turned both ways; the controls also in WebKit, but without the figure, because that WebKit has no WebGPU. Not yet tried on a real iPhone or iPad.
+`?ui=touch` and `?ui=desk` show a layout on another device. Tested with touches in Chromium at the sizes of both, turned both ways; the controls also in WebKit, but without the figure, because that WebKit has no WebGPU. It runs on a real iPhone; a real iPad has not been tried yet.
 
 ## What it holds
 
