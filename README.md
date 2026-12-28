@@ -68,7 +68,8 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
 | Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 5, 0 of 8 | 8, 8, 2 of 8 |
 | Pushed 320 times (100 to 330 N) beside ten things in a flat, mostly towards them: falls, before the furniture counted → now | 48 → 20 | 29 → 16 |
-| 40 pushes (100 to 350 N) towards a box, up to 45 cm away: falls; the others stand after at most | 4; 5.4 s | 2; 3.7 s |
+| 40 pushes (100 to 350 N) towards a box, up to 45 cm away: falls; the others stand after at most | 4; 3.1 s | 2; 2.8 s |
+| 160 pushes among the furniture of a flat (100 to 330 N), by the engine alone: falls; the others stand after at most | 8; 6.7 s | 8; 6.2 s |
 | Thrown over to 4 sides (700 N), stands again after | 8.3 to 8.9 s | 8.0 to 10.4 s |
 | Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 2.1 to 4.5 s | 3.3 to 4.1 s |
 | Thrown over by 800 N on free floor, against a sideboard, over a sofa, over a table: lies there for at most | 3.6, 3.8, 3.7, 3.1 s | 3.4, 3.6, 3.8, 3.2 s |

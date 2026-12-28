@@ -43,6 +43,7 @@ DRAWN, LIFTED = 1.0, 4.0  # metres a second at which they slide off it; m/s2 tha
 SLIDES, STUCK = 3.0, 0.3  # seconds that this may take; after so many without coming away it goes to another side
 SETTLED = 1.0  # seconds on the floor after which nobody is moved off anything any more, or it could go on and on at the edge of these limits
 ENOUGH = 1.5  # seconds after the last touch of a hand, see `decide`
+TIRED, SLOW = 2.5, 0.3  # seconds after a push from which on a perfect stand is not waited for, and metres a second, see `run`
 LEANS, SOFTLY = 250.0, 0.12  # newtons with which furniture holds up somebody at most; seconds until that is believed
 OFF, PUSHES = 300.0, 0.4  # newtons with which they push themselves off it at most, and for how many seconds after the last touch
 ALONG = 0.5  # and so much of that along it, as far as hands do not slip
@@ -684,7 +685,9 @@ class Living:
             self.look_around()
             self.spare, self.broken = 0.0, self.phase != FALL  # whoever falls goes on falling, from rest
         self.gone += dt
-        if self.phase == STAND and self.calm > QUIET:
+        # among furniture somebody could step and be pushed back for ten seconds: after a while the first slow moment on both feet is good enough
+        tired = self.touched and not self.hits and self.gone > TIRED and np.linalg.norm(self.d.qvel[:3]) < SLOW
+        if self.phase == STAND and (self.calm > QUIET or tired):
             self.rests += dt
         return self.now()
 
