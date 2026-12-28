@@ -4,6 +4,8 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 
 **Status: works, and is young.** A character with a skeleton, two arms and two legs stands, moves, walks, is pushed and pulled, catches itself with steps, falls when it is too much, and gets up again. There is no recorded movement and no trained network in it: everything is worked out from the shape of the character, on an ordinary processor.
 
+**Where it stands (28 December 2026):** works, online. A fuller Alex is tested and comes next. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+
 ## Try it
 
 ```sh
