@@ -25,6 +25,7 @@ from .rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
 from .turns import UP, cross, length, level, quats, rot, unit, vectors, yaw
 
 REST, THOUGHT = 1.5, 100  # seconds that somebody lies there at least, and milliseconds of thinking in each of them
+HARDER = 1.5  # times as many as soon as a way has gone wrong, until there is a good one
 PATIENCE, LONGER, BAD = 2.6, 4.0, 0.05  # seconds after which the best way found so far is taken, and if it is as bad as that
 LONGEST, WORST = 4.3, 4.4  # seconds after which nobody lies there any longer, however long it took to come to rest, and if the way is bad
 EARLY, LATER = 26, 22  # so many moments of the first bit of the way, and of the rest, are checked beforehand
@@ -411,7 +412,8 @@ class Up:
         self.props = np.array([b for b, far in zip(self.things, on) if (far < 0.05).any()])  # things that trunk or legs lie on
         low = routes.above(R[None], P[None], self.props) if len(self.props) else routes.lowest(R[None], P[None])
         self.deep = float(low.min())  # so far it lies in the floor
-        self.best = np.inf, None, None  # how bad it is, the way, and what `clear` found for it
+        self.best = np.inf, None, None, None  # how bad it is, the way, what `clear` found for it, and how fast its fastest joint is
+        self.stuck = False  # has an arm found no way out yet?
         self.long, self.ready, self.due, self.work = np.inf, False, 0.0, self.plan(self.things)
 
     def plan(self, things):
@@ -459,6 +461,7 @@ class Up:
         yield from self.settle()
         self.net, bad = net, (yield from self.free_arms(net))
         if bad > BAD and net is self.routes.arms:
+            self.stuck = True
             self.net, bad = self.routes.careful, (yield from self.free_arms(self.routes.careful))
         yield 0.5
         return bad, {k: getattr(self, k) for k in LAID}
@@ -475,9 +478,11 @@ class Up:
         while self.due > 0 and not self.ready:
             took = None if self.late and self.best[1] else next(self.work, None)
             if took is None:
-                bad, laid, found = self.best
+                bad, laid, found, fast = self.best
                 self.__dict__.update(laid, bad=bad, ready=True)
                 self.lift, self.spread, self.swing, self.tilt = found
+                hasty = np.maximum(0.0, np.append(fast, 0.0) / HASTE - 1)
+                self.slower = self.softly((self.near * hasty).max(1))  # where a joint would be too fast, all of it takes so much longer
             else:
                 self.due -= took
 
@@ -531,7 +536,7 @@ class Up:
     def free_arms(self, net):
         """finds a way for both arms on the first bit, first for the one that lies lower. net: the poses they may go through.
         -> how deep one of them is in something at the worst"""
-        t, routes, worst, other = np.linspace(0, self.times[1], KNOTS), self.routes, 0.0, None
+        t, worst, other = np.linspace(0, self.times[1], KNOTS), 0.0, None
         m = self.changed(self.plain(t, arms=False), t)
         R, _, P = self.pose(m, t)
         low, high = P[:, CHEST].min(0), P[:, CHEST].max(0)
@@ -734,7 +739,7 @@ class Up:
             if best is None or bad < best[0]:
                 best, step = (bad, *self.found, float(walls[0].max())), 1.0
                 if bad < self.best[0]:
-                    self.best = bad, laid, self.found
+                    self.best = bad, laid, self.found, fast
                 if bad < 0.008:
                     break
                 yield 2
@@ -801,9 +806,9 @@ class Up:
         if not self.ready or self.rested < REST:
             self.lain += dt
             self.rested += dt
-            self.think(dt * THOUGHT)
+            self.think(dt * THOUGHT * (HARDER if self.best[0] > BAD and (self.stuck or self.best[1]) else 1))
             return self.lies
-        self.t += dt
+        self.t += dt / (1 + np.interp(self.t, self.looks, self.slower))
         return self.at(self.t)
 
     @property

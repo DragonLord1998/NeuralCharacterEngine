@@ -55,10 +55,10 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
 | Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 8, 0 of 8 | 8, 8, 2 of 8 |
 | Thrown over to 4 sides (700 N), stands again after | 7.3 to 9.5 s | 7.8 to 9.4 s |
-| Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 1.8 to 4.5 s | 2.6 to 4.5 s |
+| Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 1.8 to 4.4 s | 2.6 to 4.5 s |
 | Thrown over by 800 N on free floor, against a sideboard, over a sofa, over a table: lies there for at most | 3.1, 4.4, 3.8, 4.2 s | 3.4, 3.3, 3.3, 4.5 s |
 | Pushed along a wall, into a corner, and from 3 m away towards a wall 10 cm thick (300 to 1500 N): the skin gets behind its face at most, until it gets up | 4.0, 3.1, 1.5 cm | 1.7, 4.6, 1.7 cm |
-| and while it gets up beside that wall | 2.8, 1.1, 0.0 cm | 6.0, 9.6, 4.2 cm |
+| and while it gets up beside that wall | 2.8, 1.1, 0.0 cm | 6.0, 9.7, 7.7 cm |
 | Thrown over a bench and lying on it: in the first quarter of a second of getting up, deeper in the bench than it lay | 0.0 cm | 1.5 cm |
 | Thrown over a sofa or a table: hips above the floor when it begins to get up | 13, 13 cm | 18, 12 cm |
 | Lowest point of the skin under the floor: pushed, landing, getting up | 1.4, 3.2, 3.1 cm | 2.1, 3.0, 2.5 cm |
@@ -78,19 +78,20 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Down, while the body comes to rest | 14 → 12 | 19 → 14 | 6 → 6 | 7 → 7 |
 | Down, while it thinks about the way up | 26 → 18 | 22 → 18 | 18 → 12 | 15 → 11 |
 
-**Ways up that go wrong.** The same pushes and poses for both versions, `54eaff3` → this one: 60 falls on free floor, 60 pushes of 800 N against the furniture of a flat, of which 55 and 53 ended on the floor, and 13 and 12 ways from poses close to furniture that were kept for such comparisons. How deep, in cm, an arm gets into trunk or legs, a leg into the other one or the trunk, and anything into furniture or floor; what was in there already as it lay counts less and less during the first 1.5 s.
+**Ways up that go wrong.** The same pushes and poses for both versions, `54eaff3` → this one: 300 falls on free floor, 60 pushes of 800 N against the furniture of a flat, of which 55 and 53 ended on the floor, and 13 and 12 ways from poses close to furniture that were kept for such comparisons. How deep, in cm, an arm gets into trunk or legs, a leg into the other one or the trunk, and anything into furniture or floor; what was in there already as it lay counts less and less during the first 1.5 s.
 
 | | Alex | Sam |
 | --- | --- | --- |
-| Ways with something deeper than 10 cm: free floor | 1 → 0 of 60 | 1 → 0 of 60 |
-| pushed against furniture | 7 → 4 of 55 | 10 → 6 of 53 |
+| Ways with something deeper than 10 cm: free floor | 7 → 2 of 300 | 2 → 2 of 300 |
+| pushed against furniture | 7 → 4 of 55 | 10 → 5 of 53 |
 | kept poses close to furniture | 3 → 1 of 13 | 1 → 0 of 12 |
-| Deeper than 5 cm: free floor, pushed, kept poses | 1 → 0, 21 → 12, 3 → 3 | 1 → 0, 27 → 23, 4 → 2 |
-| An arm in the body, as a rule: free, pushed, kept poses | 1.3 → 1.8, 3.2 → 3.0, 2.3 → 2.4 cm | 2.5 → 2.5, 2.6 → 2.6, 1.0 → 1.4 cm |
-| Anything in furniture, as a rule: pushed, kept poses | 2.9 → 2.3, 1.7 → 1.4 cm | 4.5 → 3.5, 1.5 → 1.9 cm |
-| The deepest on free floor: anything at all, anything in the floor | 23.2 → 4.1, 2.7 → 1.8 cm | 20.8 → 4.2, 1.6 → 2.3 cm |
-| The deepest: an arm in the body, anything in furniture | 23 → 15, 16 → 16 cm | 21 → 9, 23 → 18 cm |
-| The fastest that any joint moves | 10.8 → 8.4 m/s | 5.7 → 5.2 m/s |
+| Deeper than 5 cm: free floor, pushed, kept poses | 11 → 8, 21 → 12, 3 → 2 | 6 → 7, 27 → 18, 4 → 2 |
+| An arm in the body, as a rule: free, pushed, kept poses | 1.8 → 1.8, 3.2 → 3.0, 2.3 → 2.4 cm | 2.5 → 2.5, 2.6 → 2.6, 1.0 → 1.4 cm |
+| Anything in furniture, as a rule: pushed, kept poses | 2.9 → 2.5, 1.7 → 1.3 cm | 4.5 → 2.5, 1.5 → 1.9 cm |
+| The deepest on free floor: an arm in the body, a leg, anything in the floor | 24 → 24, 16 → 16, 3.2 → 2.5 cm | 21 → 21, 5 → 5, 6.1 → 6.7 cm |
+| The deepest among furniture: an arm in the body, anything in furniture | 23 → 13, 16 → 17 cm | 20 → 8, 23 → 18 cm |
+| The fastest that any joint moves: free floor, among furniture | 8.1 → 6.6, 10.8 → 3.7 m/s | 3.2 → 11.3, 5.7 → 4.6 m/s |
+| Lies there for at most: free floor, among furniture | 4.4 → 4.4, 4.4 → 4.5 s | 4.4 → 4.5, 4.4 → 4.9 s |
 
 The newtons are for somebody of 60 kg; these two get less, by their weight. With holes cut into Sam's skin the weight comes out as 49.7 kg, and `engine.closed` is false.
 
@@ -103,7 +104,8 @@ Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with
 - Harder pushes throw it over more often than they would a sporty person, and it never takes a run or holds on to anything.
 - Pushed while a movement has it sitting or lying, it tries to stand, and usually falls.
 - The physics lets an upper arm go through the upper chest. If it comes to rest like that, or with an arm across the throat, it begins to get up from there.
-- In a narrow place between furniture there is not always room for hands and knees. Then a hand or a foot can still reach up to 18 cm into it on the way up, and an arm of Alex went 15 cm into the body once in 55 such falls (the table above). In one fall each beside the bedside table it is worse than in `54eaff3`: 16.0 instead of 6.9 cm for Alex and 17.6 instead of 8.9 cm for Sam. Close to a bare wall it is up to 10 cm.
+- In a narrow place between furniture there is not always room for hands and knees. Then a hand or a foot can still reach up to 18 cm into it on the way up, and an arm of Alex went 13 cm into the body once in 55 such falls (the table above). Beside the bedside table it is worse than in `54eaff3` in one fall each: 16.8 instead of 6.9 cm for Alex and 17.6 instead of 8.9 cm for Sam. Close to a bare wall it is up to 10 cm.
+- On free floor two ways up of 300 still go wrong for each of them. Three times it is an arm that finds no way out from where it lies, round the neck or under the chest, and goes through, up to 24 cm deep; once it is a leg of Alex's, 16 cm deep in the other one. In one more fall an arm of Sam's jerks free at 11 m/s.
 - Whoever lies on a bed or a bench gets up from it straight to the floor, over the edge; nobody sits up on it first.
 - In a deep squat the thighs press up to 10 cm into the belly; the skin does not give way there. That is the work of [NeuralBody](https://github.com/DragonLord1998/NeuralBody).
 - It stops in front of a box and looks for no way round. Give `walk` the corners; [NeuralHome](https://github.com/DragonLord1998/NeuralHome) finds them for its flat.
