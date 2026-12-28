@@ -598,6 +598,23 @@ def test_a_hand_at_the_mouth(who="alex"):
     assert off < 5 and before > 45 and after > 45 and fast < 300
 
 
+def test_the_head_turns_calmly(who="alex"):
+    """somebody to look at appears on the other side: the head goes there without haste, and is there soon"""
+    e = fresh(who)
+    sides = []
+    for at in ([2.0, 1.5, 1.0], [-2.0, 1.5, 1.0]):
+        e.look(at)
+        for _ in range(90):
+            e.step(1 / 30)
+            R = np.asarray(e.turns).reshape(-1, 3, 3)
+            R = R[e.character.roles["chest"]].T @ R[e.character.roles["head"]]
+            sides.append(np.degrees(np.arctan2(R[0, 2], R[2, 2])))
+    fast, way = 30 * np.abs(np.diff(sides)).max(), np.array(sides[90:])
+    there = np.argmax(abs(way - way[-1]) < 0.1 * abs(way[-1] - sides[89])) / 30
+    print(f"      from {sides[89]:.0f} to {way[-1]:.0f} degrees: at most {fast:.0f} degrees a second, nearly there after {there:.2f} s")
+    assert abs(way[-1] - sides[89]) > 60 and fast < 160 and there < 1.4
+
+
 def test_effort_now_and_then():
     """on a slow device it is enough to look at every fourth step how hard the joints work"""
     seen = []

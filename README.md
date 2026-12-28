@@ -68,6 +68,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | and a landing foot slides at up to | 18 cm/s | 10 cm/s |
 | Any of 21 pairs of them, looking into 12 directions: no joint gets more than | 3.6 g | 3.7 g |
 | Somebody to look at, straight to the side, while a hand is at the mouth: the mouth moves by; before and after, the head turns by | 0.0 mm; 60, 60° | 0.0 mm; 60, 60° |
+| Somebody to look at appears on the other side: the head turns by 105° at up to (244° a second before); nearly there after | 131° a second; 1.1 s | 131° a second; 1.1 s |
 | Walks close by a box: the hanging hand goes into its edge | 4 cm | 9 cm |
 | One step of 1/60 s (16.7 ms) on one processor: standing, blending, physics at work | 1.4, 3.1, 5.6 ms | 1.5, 3.1, 5.8 ms |
 | A moment of 1/30 s while walking (5.8 ms before the walk was worked out in plain numbers) | 2.7 ms | 2.7 ms |

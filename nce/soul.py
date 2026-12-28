@@ -12,6 +12,7 @@ from .turns import AHEAD, UP, Glide, arc, bend, cross, heading, length, rot, uni
 
 EYES, EYE_MOST = 26.0, 0.45  # 1/s: how quickly the eyes get there; radians they turn in the head
 HEAD_FAST, HEAD_MOST = 7.0, np.array([1.05, 0.70])  # the same for the head: to the side, up and down
+HEAD_CALM, HEAD_HASTE = 2.4, 5.6  # radians a second that it turns at most: to look at something, and to where it was touched
 SHARE = 0.80  # of the way to what it looks at is done by the head, the rest by the eyes
 PALM = 0.08  # metres from the wrist to the middle of the hand
 AT_FACE, CLEAR = 0.21, 0.33  # and from there to mouth or head: up to here a look does not turn the head, as a cup is that long; beyond it does
@@ -78,6 +79,7 @@ class Soul:
     def __init__(self, rig, seed=1):
         self.rig, self.dice = rig, np.random.default_rng(seed)
         self.at, self.touched, self.stare = None, None, 0.0
+        self.aim = np.zeros(2)  # where the head is to go now: it never runs ahead faster than a head turns
         self.head, self.eyes = Glide(np.zeros(2), HEAD_FAST), Glide(np.zeros(2), EYES)
         self.marks, self.free = marks(rig), Glide(1.0, 14.0)  # how much of a look its head may do
         self.air, self.phase, self.uneven, self.breath = Glide([QUIET, 1.0], 0.5), 0.0, (1.0, 1.0), 0.0
@@ -209,13 +211,16 @@ class Soul:
         self.stare = max(0.0, self.stare - dt)
         at = self.touched if self.stare > 0 else self.at
         want, P = np.zeros(2), rig.joints(R, h)
-        free = float(self.free.to(min(free, float(freedom(self.marks, R, P))), dt))
+        free = min(free, float(freedom(self.marks, R, P)))
+        free = float(self.free.to(free, dt, None if free < self.free.x else 6.0))  # still in time, and without haste when the hand has gone
         if at is not None and alert > 0:
             d = R[HEAD].T @ (np.asarray(at, float) - P[HEAD] - R[HEAD] @ self.between)
             a = math.atan2(d[0], d[2])
             if length(d) > 0.05 and (abs(a) < 2.4 or self.stare > 0):  # nobody turns the head to what is behind the back
                 want = np.array([a, math.atan2(d[1], math.hypot(d[0], d[2]))]) * alert
-        turn = self.head.to(np.clip(want * SHARE, -HEAD_MOST, HEAD_MOST), dt) * free
+        far, most = np.clip(want * SHARE, -HEAD_MOST, HEAD_MOST) - self.aim, (HEAD_HASTE if self.stare > 0 else HEAD_CALM) * dt
+        self.aim = self.aim + far * min(1.0, most / max(length(far), 1e-9))
+        turn = self.head.to(self.aim, dt) * free
         left = self.eyes.to(np.clip(want - turn, -EYE_MOST, EYE_MOST), dt)
         if np.abs(turn).max() > 1e-6:
             C = R[HEAD].copy()
