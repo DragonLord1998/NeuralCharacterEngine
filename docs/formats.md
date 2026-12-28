@@ -103,4 +103,4 @@ A test finds bust, hips, seat and lap by their shape and checks that they lie in
 
 Bones that a movement does not name go along with the bone they hang on.
 
-In Python: `nce.Motion.load(path)`, `motion.at(seconds)`, `motion.on(character, seconds)`.
+In Python: `nce.Motion.load(path)`, or the bytes of the file, `motion.at(seconds)`, `motion.on(character, seconds)`.

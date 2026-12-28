@@ -74,10 +74,12 @@ class Motion:
         Path(path).write_text(json.dumps(d))
 
     @classmethod
-    def load(cls, path):
-        d = json.loads(Path(path).read_text())
-        if d.get("neural_motion") != 1:
-            raise ValueError(f"{path} is no movement of this series")
+    def load(cls, file):
+        """file: where it lies, or what is in it, as bytes"""
+        inside = isinstance(file, (bytes, bytearray, memoryview))
+        d = json.loads(bytes(file) if inside else Path(file).read_text())
+        if not isinstance(d, dict) or d.get("neural_motion") != 1:
+            raise ValueError(f"{'this' if inside else file} is no movement of this series")
         n, get = d["frames"], lambda k, kind: np.frombuffer(base64.b64decode(d[k]), kind).astype(float)
         turns = get("turns", "<i2").reshape(n, len(d["bones"]), 4) / 32767
         return cls(d["bones"], turns, get("hips", "<f4").reshape(n, 3), d["fps"], d["loop"], d["name"], d["parts"], d["about"])

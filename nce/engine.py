@@ -27,6 +27,7 @@ from .walk import Walk
 FADE = 0.8  # seconds from one movement into the next
 EARLY, GENTLE = 0.45, 0.25  # seconds before a hand is at the face that the head begins to come to rest, and how gently
 AWAY, ROUND = 0.25, 0.6  # metres, radians: a movement that ends further from its beginning than this has taken the character somewhere else
+SLOWEST, FASTEST = 0.25, 3.0  # times the usual speed of a movement
 STANDING = {"idle": None, "stand": None, None: None}
 
 
@@ -35,6 +36,7 @@ class Playing:
 
     def __init__(self, rig, motion):
         self.rig, self.motion, self.t, self.leaving = rig, motion, 0.0, False
+        self.speed, self.again = 1.0, False  # times its own speed; does it begin anew when it is over?
         self.stay = motion.parts.get("loop")  # pictures between which it goes round until it is asked for something else
         feet = np.flatnonzero(np.isin(rig.main, [j for l in LEGS for j in rig.kids(l[2])]))
         some = np.r_[feet[:: max(1, len(feet) // 300)], np.arange(0, len(rig.v), max(1, len(rig.v) // 500))]
@@ -63,7 +65,7 @@ class Playing:
         self.t, self.leaving = 0.0, False
 
     def run(self, dt):
-        self.t += dt
+        self.t += dt * self.speed
         if self.stay and not self.leaving:
             a, b = (k / self.motion.fps for k in self.stay)
             if self.t >= b > a:
@@ -76,7 +78,7 @@ class Playing:
 
     def left(self):
         """seconds until it ends"""
-        return np.inf if self.motion.loop or self.stay and not self.leaving else self.motion.seconds - self.t
+        return np.inf if self.motion.loop or self.stay and not self.leaving else (self.motion.seconds - self.t) / self.speed
 
     def raw(self, t):
         R, h = self.motion.on(self.rig.c, t)
@@ -121,15 +123,19 @@ class Engine:
         self.tick, self.time = 1 / 60, 0.0
         self.state, self.events, self.told = "standing", [], []
         self.settling = False  # after a push: the feet are being put side by side
+        self.taken = np.zeros(3)  # from the place where somebody has taken hold of it to the hand that is led
         self.aim = None  # where a walk is to end
         self.show(1 / 60)
 
     # ---- what one can ask for ----
-    def play(self, motion, fade=None, then=None):
+    def play(self, motion, fade=None, then=None, speed=1.0, again=False):
         """a movement: a Motion, a .motion.json file, one of nce.moves.ALL, or None: just stand. fade: seconds until it is fully there.
+        speed: times its own. again: when it is over it begins anew, where it has ended.
         A movement with the parts in, loop and out stays in its loop until the next one is asked for, and goes through its way out first.
         Lying on the floor or off balance, it begins when the character stands again"""
         motion, self.waiting = self.motion(motion), None
+        if motion:
+            motion.speed, motion.again = min(max(float(speed), SLOWEST), FASTEST), again
         if self.busy or self.now and self.now.way_out and self.mix >= 1:
             self.then = motion
             if self.now:
@@ -161,6 +167,29 @@ class Engine:
         """the hand that holds is now here: the further it goes, the harder it pulls"""
         if self.living.on:
             self.living.drag(np.asarray(to, float) / self.rig.size)
+
+    def take(self, bone, point=None, lead=True):
+        """Somebody takes hold of it there. By a hand or a forearm it is led; so is somebody who walks, wherever one takes hold of them: by the
+        nearer hand. Everything else is pulled, and if `lead` is False an arm as well. Then `draw`, and `let_go`"""
+        part, hands = self.part(bone), [self.places[self.character.roles[f"hand_{s}"]] for s in "lr"]
+        name, side = PARTS[part][0], None
+        at = self.shown[1][BONES[part]] * self.rig.size if point is None else np.asarray(point, float)
+        if name.startswith(("hand", "forearm")):
+            side = "lr".index(name[-1])
+        elif self.walker.on and not self.settling:
+            side = int(length(hands[1] - at) < length(hands[0] - at))
+        if side is None or self.busy or not lead:
+            self.hold(bone, point)
+            return
+        self.taken = hands[side] - at
+        self.lead("lr"[side], hands[side])
+
+    def draw(self, to):
+        """the hand that took hold of it is now here"""
+        if self.walker.held:
+            self.lead("lr"[self.walker.held[0]], np.asarray(to, float) + self.taken)
+        else:
+            self.pull(to)
 
     def let_go(self):
         """whoever holds or leads it lets go"""
@@ -368,7 +397,7 @@ class Engine:
             if self.waiting:
                 self.resume()
                 return self.walker.run(t)
-            then, self.then = self.then, None
+            then, self.then = self.then or (self.now if self.now.again else None), None
             self.now.t, now = self.now.motion.seconds, self.now.t
             end = self.where(self.pose(self.now, self.spot))
             self.now.t = now

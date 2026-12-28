@@ -481,6 +481,54 @@ def test_movements_with_parts_and_with_a_way(who="alex"):
     assert "done" in names and abs(x) < 0.1 and abs(z - 1.2) < 0.05 and abs(e.places[e.character.roles["head"]][2] - z) < 0.15
 
 
+def test_movements_at_another_speed_and_again(who="alex"):
+    """twice as quick it is over in half the time; asked for again and again it goes on until something else is played"""
+    e = fresh(who)
+    wave = moves.make(e.rig, "wave")
+    wave.loop = False
+    took = []
+    for speed in (1.0, 2.0):
+        e.play(wave, fade=0.2, speed=speed)
+        since = e.time
+        names, _, _ = go(e, 20, until=("done",), every=1000)
+        took.append(e.time - since)
+        go(e, 1.5, every=1000)
+    e.play(wave, fade=0.2, again=True)
+    rounds = 0
+    for _ in range(int(3 * took[0] / DT)):
+        e.step(DT)
+        rounds += sum(n == "done" for n, _ in e.events)
+    e.play(None)
+    go(e, 2, every=1000)
+    print(f"      a movement took {took[0]:.1f} s, and {took[1]:.1f} s at twice the speed; in {3 * took[0]:.0f} s it began {rounds} times anew")
+    assert 0.45 < took[1] / took[0] < 0.65 and rounds in (3, 4) and e.state == "standing"
+
+
+def test_taken_by_the_hand(who="alex"):
+    """whoever walks comes along by the nearer hand, wherever one takes hold of them; whoever stands is pulled at the chest"""
+    e, c = fresh(who), character(who)
+    e.walk((0.0, 3.0))
+    go(e, 1.5, every=1000)
+    hands = {s: e.places[c.roles[f"hand_{s}"]].copy() for s in "lr"}
+    at = 0.5 * (hands["l"] + e.places[c.roles["chest"]])
+    e.take("chest", at)
+    assert e.state != "falling" and e.walker.held and e.walker.held[0] == 0
+    to = np.array([0.9, 0.0, 0.6])
+    for k in range(120):
+        e.draw(at + to * min(1.0, k / 60))
+        e.step(DT)
+    off = np.linalg.norm(e.places[c.roles["hand_l"]] - hands["l"] - to)
+    state = e.state
+    e.let_go()
+    go(e, 4, every=1000)
+    e.take("chest")
+    pulled = e.living.on and not e.walker.held
+    e.let_go()
+    go(e, 4, every=1000)
+    print(f"      {state} by the left hand, which was {100 * off:.1f} cm from where it was drawn to; in the end: {e.state}")
+    assert state == "led" and off < 0.12 and pulled and e.state == "standing"
+
+
 def test_walks_and_is_led(who="alex"):
     e, c = fresh(who), character(who)
     e.boxes([[1.0, 0.4, 0.0, 0.5, 0.8, 0.5, 0.0]])
