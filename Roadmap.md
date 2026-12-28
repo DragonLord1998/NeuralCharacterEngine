@@ -1,6 +1,6 @@
 # Roadmap of NeuralCharacterEngine
 
-**Status on 28 December 2026:** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page. The ankles are being worked on.
+**Status on 28 December 2026:** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page, and a character creator for Alex. The ankles are being worked on.
 
 This list is brought up to date whenever something of it goes online. "Done" means: tested, and online with the change that moved it there.
 
@@ -17,6 +17,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] One call that starts the engine in a page, in a worker of its own, from a copy of this folder on a server of your own
 - [x] Nobody keeps on stepping between furniture
 - [x] Whoever gets up beside a wall moves away from it on the way, instead of reaching into it
+- [x] A character creator in the browser, in `creator/`: shape, pose, softness, skin, eyes and hair of Alex in the suit
 
 ## In progress
 
@@ -25,6 +26,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 
 ## Next
 
+- [ ] Creator: muscles that rise under the skin, and figures that NeuralStudio can open
 - [ ] A push while walking ends in steps more often, and less often on the floor
 - [ ] Fewer ways up that go wrong in narrow places
 

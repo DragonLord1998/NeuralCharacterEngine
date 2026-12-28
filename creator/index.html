@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character creator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23d6a58f'/><circle cx='19' cy='13' r='6' fill='%231a3fae'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="The figure. Drag it to edit it."></canvas>
+<svg id="hand" aria-hidden="true"><line hidden></line><circle r="4" hidden></circle><circle r="4" hidden></circle></svg>
+<output id="tag" hidden></output>
+
+<div id="tools" hidden>
+  <div role="radiogroup" aria-label="What dragging changes">
+    <button role="radio" data-tool="shape">Shape</button>
+    <button role="radio" data-tool="pose">Pose</button>
+    <button role="radio" data-tool="softness">Softness</button>
+  </div>
+  <p id="about"></p>
+  <div id="soft" hidden>
+    <fieldset><legend>Dragging on the body</legend>
+      <label><input type="radio" name="does" value="paint" checked> <span>Paints softness</span></label>
+      <label><input type="radio" name="does" value="erase"> <span>Makes it firm again</span></label>
+      <label><input type="radio" name="does" value="grab"> <span>Pulls the flesh</span></label>
+    </fieldset>
+    <div id="brush"><label for="strength">Brush strength <output for="strength">60%</output></label>
+      <input id="strength" type="range" min="5" max="100" step="5" value="60"></div>
+    <label for="give">Overall softness <output for="give">100%</output></label>
+    <input id="give" type="range" min="5" max="200" step="5" value="100" title="Changes everything painted at once">
+    <label for="bust">Bust softness <output for="bust">100%</output></label>
+    <input id="bust" type="range" min="50" max="200" step="5" value="100" title="The bust alone. Softer ones hang lower and swing more; their volume stays the same">
+    <label for="weight">Weight <output for="weight">100%</output></label>
+    <input id="weight" type="range" min="0" max="400" step="5" value="100" title="How heavy the soft parts are. Heavier ones hang lower and swing slower">
+    <p><button id="usual" title="Softest where people carry the most flesh">Paint a typical body</button><button id="hop" title="H">Hop</button></p>
+  </div>
+  <label id="both"><input type="checkbox"> <span>Both sides together</span></label>
+</div>
+
+<div id="file" hidden>
+  <a href="../../NeuralStudio/">Start</a><span></span>
+  <button id="undo">Undo</button><button id="redo">Redo</button><button id="reset"></button>
+  <span></span>
+  <button id="open">Open</button><button id="save" title="The sliders, pose, softness and sculpting, as JSON">Save</button><button id="export" title="The finished surface, for Blender and other 3D programs">Export OBJ</button>
+  <input type="file" accept=".json,application/json" hidden>
+</div>
+
+<div id="body" role="group" aria-label="Body" hidden></div>
+
+<div id="look" hidden>
+  <p>Drag beside the figure to turn it. Scroll to zoom.</p>
+  <div><button data-look="body">Whole body</button><button data-look="face">Face</button></div>
+</div>
+
+<div id="notice" role="status"><b>Loading the model</b><i></i></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

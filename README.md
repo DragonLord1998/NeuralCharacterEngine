@@ -4,7 +4,7 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 
 **Status: works, and is young.** A character with a skeleton, two arms and two legs stands, moves, walks, is pushed and pulled, catches itself with steps, falls when it is too much, and gets up again. There is no recorded movement and no trained network in it: everything is worked out from the shape of the character, on an ordinary processor.
 
-**Where it stands (28 December 2026):** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page. The ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (28 December 2026):** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page, and a character creator for Alex. The ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Try it
 
@@ -31,6 +31,10 @@ engine.turns, engine.places, engine.state, engine.effort
 ```
 
 Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). The two formats that the series shares are in [docs/formats.md](docs/formats.md).
+
+## Character creator
+
+<https://dragonlord1998.github.io/NeuralCharacterEngine/creator/> shapes Alex in the browser: 46 sliders for body and face, sizes in cm to type in, poses by pulling a hand or a foot, softness to paint, skin, eyes and hair. Figures are saved as files, and the surface goes to other programs as OBJ. Alex always wears the suit there. It needs WebGPU. What is in the folder: [creator/README.md](creator/README.md).
 
 ## What works
 
