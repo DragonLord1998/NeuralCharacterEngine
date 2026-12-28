@@ -15,6 +15,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nce.gltf import Writer  # noqa: E402
+from suit_marks import SEEN, covered  # noqa: E402
 
 FROM = "https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/data/"
 WHO = [f"targets/macrodetails/{a}-{g}-young.target" for a in ("african", "asian", "caucasian") for g in ("female", "male")]
@@ -102,6 +103,15 @@ def rounded(x, tri, on, wide=0.26, full=0.35, end=0.7):
             t = np.clip((far[i] - full) / (end - full), 0, 1)
             new[mine[i]] += out * (there - high[i]) * (1 - t * t * (3 - 2 * t))
     return new
+
+
+def lips(uv):
+    """how much each point belongs to the lips, 0 to 255: found by the unwrapping, which is the same for every body made from MakeHuman's base mesh"""
+    across = abs(uv[:, 1] - 0.5168) / 0.0218  # 0 in the middle, 1 at the corner of the mouth
+    down = uv[:, 0] - 0.9095  # along the face; 0 where the lips meet
+    round_ = np.maximum(1 - across**2, 1e-9)
+    wide = np.where(down < 0, 0.0142 * round_**0.7, 0.0165 * round_**0.6)
+    return np.round(255 * np.where(across < 1, np.clip((1.12 - abs(down) / wide) / 0.24, 0, 1), 0)).astype(np.uint8)
 
 
 def main(folder):
@@ -192,9 +202,14 @@ def main(folder):
     bind = np.tile(np.eye(4, dtype=np.float32), (len(names), 1, 1))
     bind[:, 3, :3] = -joints  # by columns, as glTF wants it
     a = dict(POSITION=g.add(p.astype(np.float32), target=34962), NORMAL=g.add(n.astype(np.float32), target=34962))
-    a["TEXCOORD_0"] = g.add((uv[corner[:, 2]] * [1, -1] + [0, 1]).astype(np.float32), target=34962)
+    uv = (uv[corner[:, 2]] * [1, -1] + [0, 1]).astype(np.float32)
+    a["TEXCOORD_0"] = g.add(uv, target=34962)
     a["JOINTS_0"] = g.add(w4[corner[:, 1]].astype(np.uint8), target=34962)
     a["WEIGHTS_0"] = g.add(s4[corner[:, 1]].astype(np.uint16), normalized=True, target=34962)
+    marks = np.zeros((len(p), 4), np.uint8)  # lip, nail, moist, and how far from what the suit always covers
+    marks[:, 0] = np.where(corner[:, 0] == SKIN, lips(uv), 0)
+    marks[:, 3] = covered(p, np.asarray(parts[SUIT]), dict(zip(names, joints)), SEEN["sam"])
+    a["_MARKS"] = g.add(marks, normalized=True, target=34962)
     mesh = dict(
         name="sam",
         primitives=[

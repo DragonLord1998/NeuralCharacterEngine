@@ -13,6 +13,7 @@ from itertools import combinations
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from openings import around, openings, poses
 from others import ALL, EXAMPLES, character
 
@@ -25,6 +26,9 @@ from nce.limbs import Fade
 from nce.rig import ARMS, CHEST, HEAD, HIPS, LEGS, SIDE, SPINE
 from nce.rise import Up, depth
 from nce.many import Skin, dots, joints, units
+
+sys.path.append(str(EXAMPLES))
+from suit_marks import ACROSS, SEEN  # noqa: E402
 
 DT = 1 / 30  # the engine makes smaller steps inside, as many as it needs
 
@@ -116,6 +120,62 @@ def test_the_suit_covers(who="alex"):
         f"      {hems} hems, seams {max(sewn):.4f} apart in what moves them; faces at most {np.degrees(np.arccos(along.min())):.0f} degrees off their normals"
     )
     assert hems == 5 and faces.max() == 2 and max(sewn) < 1e-3 and along.min() > 0.5
+
+
+def test_what_a_suit_always_covers(who="alex"):
+    """bust, hips, seat and lap are found here by their shape, not by the rule of examples/suit_marks.py. Not one of their corners may ever be drawn as
+    skin, of the bust all from 3 cm above its foremost point down, or 2.5 cm below what is seen past a dress; and what is seen there may. The marks run
+    evenly, all that may be skin hangs together with real skin, and no crease shows there"""
+    c, g = character(who), Glb(EXAMPLES / f"{who}.glb")
+    parts = {g.json["materials"][q["material"]]["name"]: q for m in g.json["meshes"] for q in m["primitives"]}
+    corners = {name: np.unique(g.array(q["indices"])).astype(int) for name, q in parts.items()}
+    of = lambda name, what: g.array(parts[name]["attributes"][what])[corners[name]]
+    faces = {name: np.searchsorted(corners[name], g.array(parts[name]["indices"])).reshape(-1, 3) for name in ("suit", "skin")}
+    assert not any(of(name, "_MARKS")[:, 3].any() for name in parts if name != "suit")
+    x, n, mark = of("suit", "POSITION").astype(float), of("suit", "NORMAL"), np.round(255 * of("suit", "_MARKS")[:, 3])
+    cm, f = (mark - 55) / 10, faces["suit"]
+
+    arm, hip = (np.mean([c.file_joints[c.roles[f"{r}_{s}"]] for s in "lr"], 0) for r in ("upper_arm", "thigh"))
+    middle = (x[f][..., 0].min(1) <= 1e-4) & (x[f][..., 0].max(1) >= -1e-4)
+    crotch = x[f][middle][..., 1].min()
+    a, b = np.unique(np.sort(np.concatenate((f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]])), 1), axis=0).T
+
+    def front(height):
+        """how far the front of the trunk reaches there, for every corner beside its own place across"""
+        on = (x[a, 1] < height) != (x[b, 1] < height)
+        t = (height - x[a[on], 1]) / (x[b[on], 1] - x[a[on], 1])
+        p = x[a[on]] + t[:, None] * (x[b[on]] - x[a[on]])
+        p = p[(p[:, 2] > arm[2]) & (abs(p[:, 0]) < abs(c.file_joints[c.roles["upper_arm_l"]][0]))]
+        p = p[np.argsort(p[:, 0])]
+        return np.interp(x[:, 0], p[:, 0], p[:, 2])
+
+    low, high = hip[1] + 0.15, arm[1]
+    t = (x[:, 1] - low) / (high - low)
+    bust = (t > 0) & (t < 1) & (x[:, 2] > front(low) * (1 - t) + front(high) * t + 0.03)  # 3 cm before a straight line from belly to collarbones
+    lap = (x[:, 1] > crotch - 0.03) & (x[:, 1] < hip[1] + np.where(x[:, 2] < hip[2], 0.085, 0.05))  # and hips and seat
+    top = x[bust][x[bust][:, 2].argmax()]
+    round_it = (np.hypot(abs(x[:, 0]) - abs(top[0]), x[:, 1] - top[1]) < 0.03) & (x[:, 2] > arm[2])
+    line = np.interp(abs(x[:, 0]), ACROSS, SEEN[who])
+    seen = (x[:, 2] > arm[2] + 0.02) & (x[:, 1] > line)
+    bust = bust & (x[:, 1] < np.minimum(top[1] + 0.03, line - 0.025)) | round_it
+    assert bust.sum() > 50 and lap.sum() > 100 and seen.sum() > 30
+    assert cm[bust].max() < 0 and cm[lap].max() <= -0.5 and cm[seen].min() > 0
+
+    inside = (mark[a] > 0) & (mark[a] < 255) & (mark[b] > 0) & (mark[b] < 255)
+    jump = (abs(cm[a] - cm[b]) - 100 * np.linalg.norm(x[a] - x[b], axis=1))[inside].max()  # no more than the way from one to the other
+    near, place = cKDTree(of("skin", "POSITION")).query(x)
+    hem = near < 1e-5
+    crease = np.degrees(np.arccos(np.clip(dots(n[hem], of("skin", "NORMAL")[place[hem]]), -1, 1))).max()
+    may = cm > 0
+    both = may[a] & may[b]
+    spot = np.unique(np.round(x * 1e5).astype(int), axis=0, return_inverse=True)[1].ravel()
+    piece = connected_components(coo_matrix((np.ones(both.sum()), (spot[a[both]], spot[b[both]])), (len(x), len(x))), directed=False)[1][spot]
+    alone = may & ~np.isin(piece, piece[hem])
+    print(
+        f"      {may.mean():.0%} of the corners of the suit may be skin; bust {-cm[bust].max():.1f} cm or more inside, hips, seat and lap "
+        f"{-cm[lap].max():.1f}; what is seen past dresses {cm[seen].min():.1f} cm or more outside, hems {cm[hem].min():.1f}, {crease:.2f} degrees"
+    )
+    assert jump < 0.11 and may[hem].all() and not alone.any() and hem.sum() > 100 and crease < 0.5 and 0.1 < may.mean() < 0.7
 
 
 def test_nobody_sees_inside(who="alex"):

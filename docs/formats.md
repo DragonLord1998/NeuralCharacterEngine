@@ -62,11 +62,31 @@ Strands and guides are in the pose of the file, like the points of the skin. Fir
 
 ### Marks on the skin
 
-Optional: the vertex attribute `_MARKS`, 4 unsigned bytes, normalised to 0 to 1. They tell a shader what lies at a point of the skin: **lip**, **nail**, **moist** (the inside of the mouth), and a fourth that is always 0 for now. If one part of the mesh has it, all have it.
+Optional: the vertex attribute `_MARKS`, 4 unsigned bytes, normalised to 0 to 1. They tell a shader what lies at a point of the skin: **lip**, **nail**, **moist** (the inside of the mouth), and on the part `suit` **cover**: how far a point lies from what the suit always covers, for a shader that draws skin in place of the rest while somebody wears clothes over it. If one part of the mesh has it, all have it; on every other part the fourth byte is 0 and means nothing.
+
+**Cover** is a distance in cm, in a straight line from the edge of the nearer of two zones: the bust, and hips, seat and lap.
+
+| byte | 0 to 1 | cm from the edge |
+|---|---|---|
+| 0 | 0 | 5.5 or more inside a zone: always covered |
+| 55 | 0.216 | 0, the edge |
+| 155 | 0.608 | 10 outside |
+| 255 | 1 | 20 or more outside |
+
+So `cm = (255 * cover - 55) / 10`. Draw skin only where cm is above 0, whatever anybody sets: the zones are the least that stays covered. Who wants to cover more draws the line at a larger number, with the same file. The value runs evenly across the edge, so the line is smooth although the mesh is coarse: it lies within 2 mm of the true one. It says nothing about the look of what is covered. There is no skin under the suit, so all this changes nothing but the look of the suit itself.
+
+Where the zones end, for both examples by the same rule (`examples/suit_marks.py`):
+
+- **Bust**: 12.5 cm below its foremost point, at the sides 2 cm in front of the shoulder joints, and above along the line of an ordinary neckline. That line lies 1.5 cm below all that one can see of the body past the necklines and armholes of the dresses of [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth), from all round the front, level and from 15 degrees above; so under a dress there is skin, and no suit. It never comes nearer than 3 cm to the foremost point. There is no zone on the back.
+- **Hips, seat and lap**: from 10 cm above the hip joints, higher behind and lower in front, to 4.5 cm below the crotch.
+
+A dress with a lower neckline shows the suit there. Put it into the table in `suit_marks.py` and run that again; the 3 cm stay.
+
+A test finds bust, hips, seat and lap by their shape and checks that they lie inside, and that what is seen past the dresses lies outside.
 
 ### The example characters
 
-`examples/alex.glb` is the main character of the series: an adult in a short suit, with hair and marks, by DragonLord1998, CC BY 4.0. `examples/sam.glb` is the second one: an average adult in a short suit, without hair, made by `examples/make_sam.py` from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0. Who made what is in [examples/CREDITS.md](../examples/CREDITS.md).
+`examples/alex.glb` is the main character of the series: an adult in a short suit, with hair and marks, by DragonLord1998, CC BY 4.0. `examples/sam.glb` is the second one: an average adult in a short suit, with marks and without hair, made by `examples/make_sam.py` from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0. Who made what is in [examples/CREDITS.md](../examples/CREDITS.md).
 
 ## Movements: `.motion.json`
 
