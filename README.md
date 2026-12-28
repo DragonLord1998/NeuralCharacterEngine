@@ -4,7 +4,7 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 
 **Status: works, and is young.** A character with a skeleton, two arms and two legs stands, moves, walks, is pushed and pulled, catches itself with steps, falls when it is too much, and gets up again. There is no recorded movement and no trained network in it: everything is worked out from the shape of the character, on an ordinary processor.
 
-**Where it stands (28 December 2026):** works, online. A fuller Alex is tested and comes next. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (28 December 2026):** works, online. Getting up beside a wall and the ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Try it
 
@@ -65,7 +65,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 
 | | Alex | Sam |
 | --- | --- | --- |
-| Weight, from the volume of the closed skin at 985 kg/m³ | 43.5 kg | 52.4 kg |
+| Weight, from the volume of the closed skin at 985 kg/m³ | 44.7 kg | 52.4 kg |
 | Stands for 20 s: feet move | 0.0 mm | 0.0 mm |
 | The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
 | Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 5, 0 of 8 | 8, 8, 2 of 8 |

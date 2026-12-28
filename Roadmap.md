@@ -1,8 +1,8 @@
 # Roadmap of NeuralCharacterEngine
 
-**Status on 28 December 2026:** works, online. A fuller Alex is tested and comes next.
+**Status on 28 December 2026:** works, online. Getting up beside a wall and the ankles are being worked on.
 
-This list is brought up to date whenever something of it goes online. "Done" means: tested and online.
+This list is brought up to date whenever something of it goes online. "Done" means: tested, and online with the change that moved it there.
 
 ## Done
 
@@ -12,17 +12,20 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Walls and furniture count: nobody goes through them, and nobody lies between them for longer than five seconds
 - [x] The same engine in a web page, in WebAssembly, with a test that compares both
 - [x] Two example characters, Alex and Sam, in smooth suits
+- [x] Alex with a fuller shape; both characters say how far the suit lies from what always stays covered, so that skin can be drawn under a dress
+- [x] Movements at another speed or again and again, and hold taken of somebody with a mouse or a finger
+- [x] One call that starts the engine in a page, in a worker of its own, from a copy of this folder on a server of your own
+- [x] Nobody keeps on stepping between furniture
 
 ## In progress
 
-- [ ] Alex with a fuller shape; both characters say how far the suit lies from what always stays covered, so that skin can be drawn under a dress (built and tested, waits for the other parts)
-- [ ] One call that starts the engine in a page, in a worker of its own (built)
-- [ ] Movements at another speed or again and again (built)
-- [ ] Nobody keeps on stepping between furniture (built)
-- [ ] Sliding away from a wall, and ankles that give way more naturally
+- [ ] Whoever gets up beside a wall moves away from it first, instead of reaching into it
+- [ ] Ankles that bend no farther than real ones
+- [ ] The same call from the page of this repository, without a copy: what it loads is made and checked, but not online yet
 
 ## Next
 
+- [ ] A push while walking ends in steps more often, and less often on the floor
 - [ ] Fewer ways up that go wrong in narrow places
 
 What is known not to work well yet stands in the [README](README.md).
