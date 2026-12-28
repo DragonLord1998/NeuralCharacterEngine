@@ -4,11 +4,13 @@ Brings any rigged character to life: balance, pushes, falls, getting up, blendin
 
 **[Open the demo](https://dragonlord1998.github.io/NeuralCharacterEngine/)**. The character creator: 46 sliders for body and face of Alex, sizes in cm, poses, softness, skin, eyes and hair. The engine itself, with balance, pushes, falls and getting up, can be tried in the [flat of NeuralStudio](https://dragonlord1998.github.io/NeuralStudio/#flat). It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
 
-[![The character creator: Alex in the suit, with sizes in cm and sliders for body and face](docs/demo.webp)](https://dragonlord1998.github.io/NeuralCharacterEngine/)
+[![The character creator: sliders change the legs, shoulders, muscles, skin, smile and eyes of Alex](docs/demo.gif)](https://dragonlord1998.github.io/NeuralCharacterEngine/)
 
 **Status: works, and is young.** A character with a skeleton, two arms and two legs stands, moves, walks, is pushed and pulled, catches itself with steps, falls when it is too much, and gets up again. There is no recorded movement and no trained network in it: everything is worked out from the shape of the character, on an ordinary processor.
 
-**Where it stands (28 December 2026):** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page, and a character creator for Alex with its own layouts for iPhone and iPad. The ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (29 December 2026):** works, online: balance, steps, falls and getting up for any character with arms and legs, on a computer and in a page, and a character creator for Alex with its own layouts for iPhone and iPad. The ankles are being worked on. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+
+![Alex is pushed, catches it with a step, falls at the second push, gets up again and stands](docs/balance.gif)
 
 ## Try it
 
