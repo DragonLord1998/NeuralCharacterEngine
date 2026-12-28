@@ -16,10 +16,10 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Movements at another speed or again and again, and hold taken of somebody with a mouse or a finger
 - [x] One call that starts the engine in a page, in a worker of its own, from a copy of this folder on a server of your own
 - [x] Nobody keeps on stepping between furniture
+- [x] Whoever gets up beside a wall moves away from it on the way, instead of reaching into it
 
 ## In progress
 
-- [ ] Whoever gets up beside a wall moves away from it first, instead of reaching into it
 - [ ] Ankles that bend no farther than real ones
 - [ ] The same call from the page of this repository, without a copy: what it loads is made and checked, but not online yet
 

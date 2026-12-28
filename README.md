@@ -76,7 +76,7 @@ By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cor
 | Lies there before it gets up, at 12, 30 and 60 steps a second, alone or among 24 boxes | 2.1 to 4.5 s | 3.3 to 4.1 s |
 | Thrown over by 800 N on free floor, against a sideboard, over a sofa, over a table: lies there for at most | 3.6, 3.8, 3.7, 3.1 s | 3.4, 3.6, 3.8, 3.2 s |
 | Pushed along a wall, into a corner, and from 3 m away towards a wall 10 cm thick (300 to 1500 N): the skin gets behind its face at most, until it gets up | 3.9, 3.2, 1.5 cm | 2.7, 2.5, 1.6 cm |
-| and while it gets up beside that wall | 5.2, 2.1, 0.0 cm | 0.5, 11.3, 3.8 cm |
+| and while it gets up beside that wall | 0.0, 2.4, 0.0 cm | 1.0, 6.9, 3.8 cm |
 | Thrown over a bench and lying on it: in the first quarter of a second of getting up, deeper in the bench than it lay | 0.1 cm | 0.9 cm |
 | Thrown over a sofa or a table: hips above the floor when it begins to get up | 14, 13 cm | 12, 11 cm |
 | Lowest point of the skin under the floor: pushed, landing, getting up | 1.6, 3.8, 3.6 cm | 1.8, 3.0, 2.1 cm |
@@ -127,7 +127,7 @@ Five more bodies are made out of Sam: 1.45 m, 1.95 m, 1.70 m and heavy, one with
 - Harder pushes throw it over more often than they would a sporty person, and it never takes a run. Against furniture it only pushes itself off, without a hand that is seen to reach for it, and it never holds on to anything.
 - Pushed while a movement has it sitting or lying, it tries to stand, and usually falls.
 - The physics lets an upper arm go through the upper chest. If it comes to rest like that, or with an arm across the throat, it begins to get up from there.
-- In a narrow place between furniture there is not always room for hands and knees. Then a hand or a foot can still reach up to 23 cm into it on the way up, and arms or legs go up to 25 cm into the body (the table above). Close to a bare wall it is up to 11 cm.
+- In a narrow place between furniture there is not always room for hands and knees. Then a hand or a foot can still reach up to 23 cm into it on the way up, and arms or legs go up to 25 cm into the body (the table above). Beside a bare wall and in its corners it was 2 to 3 cm as a rule in 49 falls, and 13 cm in one of them.
 - On free floor six ways up of 300 still go wrong for Sam and one for Alex: mostly an arm that finds no way out from where it lies, round the neck or under the chest, and goes through, up to 33 cm deep; once it is a leg, 25 cm deep in the other one. In some of them an arm jerks free at up to 9 m/s.
 - In a bow, and in some moments of getting up, the suit is folded over in Alex's armpits, and one sees the back of the fabric there, a few millimetres wide. The hems of Sam's suit at the neck and the sleeves follow the squares of the model and have small steps in them.
 - Whoever lies on a bed or a bench gets up from it straight to the floor, over the edge; nobody sits up on it first.

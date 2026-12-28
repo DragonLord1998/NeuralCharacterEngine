@@ -48,7 +48,7 @@ ROUNDS = 12  # so often what is in the way is pushed a little farther
 WAYS = 6  # so many of them are looked at closely, if the first ones do not go well
 UNKNOWN = 0.04  # what one thinks of a way that has not been looked at: it is, if the others are worse
 FINE = 0.03  # a route as good as this is taken at once
-LAID = "name times long looks near soft edge moments spot lift swing spread tilt way fold hops carry net".split()  # what `lay` sets
+LAID = "name times long looks near soft edge moments spot lift swing spread slide tilt way fold hops carry net".split()  # what `lay` sets
 ROUTES, SAMPLES, KNOTS = 5, 15, 11  # so many ways and directions are tried, at so many moments each; moments for which the arms look for a way
 ASIDE, APART = np.cos(0.6), 0.45  # another way to try is turned at least so far from the ones before, or begins so far from them
 SIDES, AT_ONCE, LOOKED = 24, 48, 8  # directions to get up in; so many places are held against the things around in one piece, in so many pieces
@@ -271,7 +271,7 @@ class Routes:
         out[:, HEAD] += turn(R[:, HEAD], self.head)
         for k, (_, wrist, tip) in enumerate(self.ends[2:]):
             far = P[:, tip] - P[:, wrist]
-            out[:, k - 2] += far * np.maximum(0.0, 1 - (FLESH - 0.02) / np.sqrt(dots(far, far)))[:, None]
+            out[:, k - 2] += far * np.maximum(0.0, 1 - (FLESH - 0.02) / np.sqrt(np.maximum(dots(far, far), 1e-12)))[:, None]
         return out
 
     def lowest(self, R, P):
@@ -481,7 +481,7 @@ class Up:
             if took is None:
                 bad, laid, found, fast = self.best
                 self.__dict__.update(laid, bad=bad, ready=True)
-                self.lift, self.spread, self.swing, self.tilt = found
+                self.lift, self.spread, self.swing, self.slide, self.tilt = found
                 hasty = np.maximum(0.0, np.append(fast, 0.0) / HASTE - 1)
                 self.slower = self.softly((self.near * hasty).max(1))  # where a joint would be too fast, all of it takes so much longer
             else:
@@ -504,7 +504,7 @@ class Up:
         x = M[-1].places[0] - Y @ self.rig.J[HIPS]
         self.spot = float(x[0]), float(x[2]), float(psi)
         self.lift, self.swing, self.spread = np.zeros((LOOKS, 9)), np.zeros((LOOKS, 4)), np.zeros((LOOKS, 4, 3))
-        self.tilt = np.zeros((LOOKS, 3))
+        self.tilt, self.slide = np.zeros((LOOKS, 3)), np.zeros((LOOKS, 3))
         self.way = Way(self.rig, self.times, M, turns=(self.lying[None], (Y @ turned)))
         self.fold = Fold(self.rig, (M[0], self.lies[0]), (M[1], Y @ R), over, *how)
         self.fold.look_ahead(self.way, self.times[1])
@@ -531,7 +531,7 @@ class Up:
         fast = fast[:, [HIPS, CHEST, *(j for l in LEGS for j in l[1:3])]].max(1)
         high = np.maximum(0.0, P[:, [l[2] for l in LEGS], 1].max(1) - 0.40)
         if len(self.things):
-            legs = legs + self.walls(R, P, t)[0][:, [0, 1, 4]].max(1)
+            legs = legs + 0.5 * self.walls(R, P, t)[0][:, [0, 1, 4]].max(1)  # all of it can still go aside
         return float((legs - legs[0] * (t < 0.3) + 0.5 * self.over_legs + 0.2 * high + 0.04 * np.maximum(0.0, fast - 2.0)).max())
 
     def free_arms(self, net):
@@ -638,9 +638,10 @@ class Up:
         """the same with everything lifted, turned aside and swung as `clear` has found"""
         u = np.interp(t, self.looks, np.arange(LOOKS))
         i = np.minimum(u.astype(int), LOOKS - 2)
-        lift, spread, swing, tilt = (a[i] + (u - i).reshape(-1, *[1] * (a.ndim - 1)) * (a[i + 1] - a[i]) for a in self.found)
+        lift, spread, swing, slide, tilt = (a[i] + (u - i).reshape(-1, *[1] * (a.ndim - 1)) * (a[i + 1] - a[i]) for a in self.found)
         places, poles, turns = m.places.copy(), m.poles, m.turns.copy()
         places[:, :, 1] += lift[:, :5]
+        places += slide[:, None]
         if spread.any():  # the whole limb about its hip or shoulder
             A, S = rots(spread), self.roots(places, turns)
             places[:, 1:] = S + turn(A, places[:, 1:] - S)
@@ -656,7 +657,7 @@ class Up:
 
     @property
     def found(self):
-        return self.lift, self.spread, self.swing, self.tilt
+        return self.lift, self.spread, self.swing, self.slide, self.tilt
 
     def roots(self, places, turns):
         """where the limbs begin"""
@@ -716,7 +717,7 @@ class Up:
         """what is too low is lifted, softly before and after. Pauses three times in every look at the whole way, and remembers the best one.
         -> how bad it is, if that is not because of the things around"""
         t, limbs = self.looks, self.routes.limbs
-        self.lift, self.swing, self.spread = np.zeros((LOOKS, 9)), np.zeros((LOOKS, 4)), np.zeros((LOOKS, 4, 3))
+        self.lift, self.swing, self.spread, self.slide = np.zeros((LOOKS, 9)), np.zeros((LOOKS, 4)), np.zeros((LOOKS, 4, 3)), np.zeros((LOOKS, 3))
         plain = self.plain(t)
         _, ways, flat = self.from_up(plain)
         for k in range(4):  # without jumps from one half turn to the other
@@ -745,6 +746,7 @@ class Up:
                     break
                 yield 2
                 aside, up = self.softly(limbs.apart(P, deep, *where, walls)), self.softly((self.near[..., None] * need).max(1))
+                off = self.softly(walls[3] * (1 - eases((t - self.times[1] + 0.4) / 0.4))[:, None])
                 for j, which, what in self.carry:  # what stays on the floor from one moment to the next
                     now = (t > self.times[j]) & (t < self.times[j + 1])
                     up[now, what] -= under[np.ix_(now, which)].min(1)
@@ -753,6 +755,7 @@ class Up:
             if step < (0.2 if best[0] < BAD else 0.6):
                 break
             self.spread = np.clip(best[2] + step * aside, -WIDE, WIDE)
+            self.slide = best[4] + step * off
             self.lift, self.swing = np.minimum(best[1] + step * up, MOST), np.zeros((LOOKS, 4))
             for j in range(4):  # a knee or an elbow swings up, always round the same way
                 way = ways[:, j] - 2 * np.pi * np.round(ways[self.lift[:, 5 + j].argmax(), j] / (2 * np.pi))
@@ -760,11 +763,11 @@ class Up:
         return best[0] if best[-1] < BAD else 0.0
 
     def walls(self, R, P, t):
-        """how deep the four limbs and the trunk are in the things around at every moment, and for the limbs where, and the way out. What is in
-        there as it lies may be so for a while, less and less"""
-        deep, where, way = np.zeros((len(P), 5)), np.zeros((len(P), 4, 3)), np.zeros((len(P), 4, 3))
+        """how deep the four limbs and the trunk are in the things around at every moment, for the limbs where, and the way out, and how far the
+        whole body has to go aside for the trunk. What is in there as it lies may be so for a while, less and less"""
+        deep, where, way, off = np.zeros((len(P), 5)), np.zeros((len(P), 4, 3)), np.zeros((len(P), 4, 3)), np.zeros((len(P), 3))
         if not len(self.things):
-            return deep, where, way
+            return deep, where, way, off
         points = P[:, [j for limb in self.routes.ends for j in limb] + [HIPS, CHEST, HEAD]]
         points[:, -1] += turn(R[:, HEAD], self.routes.head)
         roots = P[:, [j for j in ROOTS for _ in range(3)] + [HIPS, CHEST, HEAD]]
@@ -773,8 +776,12 @@ class Up:
         for k in range(4):
             i = 3 * k + far[:, 3 * k : 3 * k + 3].argmax(1)
             deep[:, k], where[:, k], way[:, k] = far[every, i], points[every, i], out[every, i]
-        deep[:, 4] = far[:, 12:].max(1)
-        return np.maximum(0.0, deep - np.maximum(0.0, deep[0]) * np.maximum(0.0, 1 - t / self.times[1])[:, None]), where, way
+        i = 12 + far[:, 12:].argmax(1)
+        deep[:, 4], off = far[every, i], out[every, i]
+        deep = np.maximum(0.0, deep - np.maximum(0.0, deep[0]) * np.maximum(0.0, 1 - t / self.times[1])[:, None])
+        k = deep[:, [0, 1, 4]].argmax(1)
+        off = np.stack((way[:, 0], way[:, 1], off), 1)[every, k] * (deep[:, [0, 1, 4]] * [0.5, 0.5, 1.0])[every, k][:, None]
+        return deep, where, way, off
 
     def softly(self, a):
         """what is needed at some moments comes and goes gently before and after; nothing at the beginning and at the end, and no jerk there"""
