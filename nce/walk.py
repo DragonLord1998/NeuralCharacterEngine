@@ -17,6 +17,8 @@ TICK = 1 / 60  # worked out this often, in between it is interpolated
 FAST, HARD, SPIN = 1.25, 5.0, 2.4  # the fastest walk m/s, how quickly it changes m/s2, how fast it turns rad/s
 LEAN = (0.38, 0.24, 0.26)  # most leaning forwards, backwards, sideways, radians
 ROOM = 0.24  # metres between the middle of the body and the things around it
+STRIDES = np.linspace(-0.45, 0.45, 7)  # metres that the other foot is ahead: for these it is known how far out an arm has to swing
+TOUCH = 0.008  # metres that a swinging arm may brush against the body: soft parts give way that far
 AIR = 0.02  # metres between somebody who stands and the things around
 LOW, HIGH = 0.12, 1.75  # metres: things that end below or begin above this are not in the way
 
@@ -86,6 +88,7 @@ class Walk:
         self.ends = [[end(k, w) - J[l[3]] - UP * h for w, h in ((1, 0.008), (-1, 0.004))] for k, l in enumerate(LEGS)]
         self.sole0 = [rig.stand[l[2]] for l in LEGS]
         self.outline = np.stack([level(v[(v @ [np.sin(a), 0.0, np.cos(a)]).argmax()]) for a in np.arange(24) * np.pi / 12])  # seen from above
+        self.beside = [self.room_beside(s, v) for s in (0, 1)]
         # how thick the body is at every height, so that arms keep clear of it
         v = v[np.isin(rig.main, [HIPS, SPINE, CHEST, LEGS[0][0], LEGS[1][0]])]
         self.tall = np.arange(0.45, 1.5, 0.03).tolist()
@@ -93,6 +96,30 @@ class Walk:
         g = lambda f: np.array([f(p) if len(p) else 0.08 for p in q])
         thick = g(lambda p: np.percentile(abs(p[:, 0]), 98)), g(lambda p: p[:, 2].max()), g(lambda p: -p[:, 2].min())
         self.thick = np.array(thick).T.tolist()  # to the side, to the front and to the back
+
+    def room_beside(self, s, v):
+        """-> how far out the upper arm has to be for the arm to swing past this body, for each of STRIDES. v: the skin of the body as it stands"""
+        (c, j, e, w), main, sg, cell = ARMS[s], self.rig.main, SIDE[s], 0.015
+        arms = np.isin(main, self.rig.kids(c))
+        other = np.isin(main, np.concatenate([self.rig.kids(k) for k in (ARMS[1 - s][0], NECK, LEGS[0][1], LEGS[1][1])]))
+        at = lambda p: tuple(np.floor(p[:, k] / cell).astype(int) + n for k, n in ((1, 0), (2, 60)))
+        body, wide = v[~arms & ~other], np.full((140, 120), -1.0)
+        np.maximum.at(wide, at(body), sg * body[:, 0])
+        # the skin has points in few of the cells: each also takes the widest of those around
+        wide = np.max([np.roll(wide, (a, b), (0, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)], 0)
+        S = self.J[j]
+        upper, fore = v[main == j] - S, v[np.isin(main, self.rig.kids(e))] - self.J[e]
+        upper = upper[np.linalg.norm(upper, axis=1) > 0.55 * self.rig.upper[s]]  # the half next to the shoulder always touches the body
+        out = []
+        for stride in STRIDES:
+            a, b, turned = self.swing(s, stride, 1.0)
+            for far in np.radians(np.arange(0.0, 20.5, 0.5)):
+                A = rot(np.array([0.0, 0.0, sg * far])) @ a
+                p = np.concatenate((S + upper @ A.T, S + A @ (self.J[e] - S) + fore @ (turned @ b).T))
+                if (sg * p[:, 0] - wide[at(p)]).min() > -TOUCH:
+                    break
+            out.append(float(far))
+        return out
 
     # ---- taking hold and letting go ----
     def take(self, side, at, last, before, tick):
@@ -230,13 +257,15 @@ class Walk:
         goals = ((np.zeros(3), 13.0), (np.zeros(3), 9.0), ([0.0], 8.0), ([0.0], 7.0), ([0.0, 0.0], 5.0), ([0.0 if still else 1.0], 7.0))
         self.hips, self.lean, self.twist, self.bow, self.look, self.mood = (Glide(*g) for g in goals)
         self.wrist = [Glide(self.rested(s), 15.0) for s in (0, 1)]
+        self.elbow = [Glide(self.J[a[2]] - self.J[a[1]], 15.0) for a in ARMS]
+        self.loose = [0.0, 0.0]  # seconds since an arm is free: at first it comes down slowly, then it goes with the steps
         self.grip = [Glide(np.zeros(3), 12.0) for _ in ARMS]
         self.pull = [Glide([0.0], 9.0) for _ in ARMS]
         self.hand = Glide(np.zeros(3), 30.0)
         # what is left of the pose it was in fades out, speed and all
         self.pose(0.0)
         for k, a in enumerate(ARMS):
-            self.wrist[k] = Glide(self.chest.T @ (P[a[3]] - P[a[1]]), 15.0)
+            self.wrist[k], self.elbow[k] = (Glide(self.chest.T @ (P[j] - P[a[1]]), 15.0) for j in (a[3], a[2]))
             self.shift[k] = None
         Q, p = self.pose(0.0)
         away = lambda A: vectors(A @ Q.transpose(0, 2, 1))
@@ -254,6 +283,21 @@ class Walk:
     def rested(self, s):
         """where a free hand hangs, seen from the shoulder"""
         return self.J[ARMS[s][3]] - self.J[ARMS[s][1]]
+
+    def swing(self, s, stride, m):
+        """how upper arm and forearm are turned from how they hang, and the forearm once more about the way up"""
+        up = ease(0.5 + stride / 0.9)
+        a, b = 0.72 * stride - 0.08 * m, m * (0.05 + 0.42 * up)
+        return rot(np.array([-a, 0.0, 0.0])), rot(np.array([-a - b, 0.0, 0.0])), rot(np.array([0.0, -SIDE[s] * 0.25 * up * m, 0.0]))
+
+    def swinging(self, s, stride):
+        """elbow and wrist of a free arm, seen from the shoulder. stride: metres that the other foot is ahead of the one on this side. The arm swings
+        against the legs, farther back than ahead; the elbow is almost straight behind the body, bends when it comes ahead, and lets the hand
+        come a little inwards there. Beside a full chest it goes out as far as it has to. Standing still it hangs as it does at rest"""
+        m, (j, e, w) = float(self.mood.x[0]), (self.J[k] for k in ARMS[s][1:])
+        a, b, turned = self.swing(s, stride, m)
+        upper = rot(np.array([0.0, 0.0, SIDE[s] * m * np.interp(stride, STRIDES, self.beside[s])])) @ a @ (e - j)
+        return upper, upper + turned @ b @ (w - e)
 
     def held_at(self):
         _, j, a = self.held
@@ -353,8 +397,11 @@ class Walk:
             mine = k == s
             self.pull[k].to([float(mine)], dt)
             swing = float(clip((Y.T @ (F[1 - k]["now"] - F[k]["now"]))[2], -0.45, 0.45))
-            free = rot(np.array([-swing * 0.62, 0, 0])) @ self.rested(k)
-            self.wrist[k].to(C.T @ (W - self.P[a[1]]) if mine else free, dt, 24.0 if mine else 8.0)
+            self.loose[k] = 0.0 if mine else self.loose[k] + dt
+            quick = 8.0 + 30.0 * min(1.0, self.loose[k] / 0.8) ** 2
+            elbow, free = self.swinging(k, swing)
+            self.wrist[k].to(C.T @ (W - self.P[a[1]]) if mine else free, dt, 24.0 if mine else quick)
+            self.elbow[k].to(elbow, dt, quick)
             w = np.zeros(3)
             if mine:
                 G = T - self.held_at()
@@ -614,6 +661,9 @@ class Walk:
         p0, p1, p2 = pole0.tolist()
         upper, fore, tip = float(rig.upper[s]), float(rig.fore[s]), float(rig.tip[s])
 
+        yields, most = 0.008 + 0.092 * hold, 0.999 - 0.005 * hold  # a free arm hangs almost straight, a led one is never pulled straight
+        loose = (C @ self.elbow[s].x).tolist()
+
         def bent(W):
             """-> elbow, wrist, the side to which the elbow points, and the way out of the trunk"""
             x, y, z = into(back, W[0] - sx, W[1] - sh, W[2] - sz)
@@ -646,9 +696,14 @@ class Walk:
                 )
             # an arm of two bones, as in `bend`
             x, y, z = into(c3, x, y, z)
+            if hold < 1:  # a free one has its elbow where it swings
+                k = loose[0] * x + loose[1] * y + loose[2] * z
+                q = loose[0] - k * x, loose[1] - k * y, loose[2] - k * z
+                k = (1 - hold) / max(math.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2), 1e-3)
+                pole = pole[0] * hold + q[0] * k, pole[1] * hold + q[1] * k, pole[2] * hold + q[2] * k
             n = math.sqrt(x * x + y * y + z * z)
             x, y, z = x / n, y / n, z / n
-            D = max(yielding(D, 0.994 * L, 0.10 * L), 0.30 * L)
+            D = max(yielding(D, most * L, yields * L), 0.30 * L)
             on = (upper * upper - fore * fore + D * D) / (2 * D)
             k = pole[0] * x + pole[1] * y + pole[2] * z
             q0, q1, q2 = pole[0] - x * k, pole[1] - y * k, pole[2] - z * k

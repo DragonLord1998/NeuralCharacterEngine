@@ -49,6 +49,7 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 - [x] Keep balance when pushed or pulled, step to catch itself or push off furniture, fall softly and get up again
 - [x] Blend between movements without jumps, look at things, react to touch
 - [x] Walk to a place, come along when led by the hand, stop in front of boxes
+- [x] Arms that hang loosely and swing against the legs while walking, past the chest and hips of this body and not through them
 - [x] Say how hard each joint works
 
 ## Planned

@@ -9,6 +9,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Loads any rigged character with two arms and two legs and finds its bones by name and place
 - [x] Balance, pushes, steps, falls and getting up, without a recorded movement or a trained network
 - [x] Movements that flow into each other, walking, being led by the hand, gaze
+- [x] Arms swing loosely in the walk: 23 degrees back and 14 ahead on Alex, the elbow bends from 17 to 45 degrees on the way ahead, and beside a full chest the arm goes out as far as this body needs. It touches the body by 5 mm at most
 - [x] Walls and furniture count: nobody goes through them, and nobody lies between them for longer than five seconds
 - [x] The same engine in a web page, in WebAssembly, with a test that compares both
 - [x] Two example characters, Alex and Sam, in smooth suits
