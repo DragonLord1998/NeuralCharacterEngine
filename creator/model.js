@@ -4,7 +4,8 @@
 
 // The skin as it is: browner, redder, shine, pores.
 export const PLAIN = Object.freeze([0, 0, 1, 1]);
-export const EYES = '#5f4330';
+export const EYES = '#5b7f8c';  // as on the other pages of the series
+export const ONCE = '#5f4330';  // what figures were saved with before; nobody chose it
 const TYPES = { float32: Float32Array, uint32: Uint32Array, int32: Int32Array, uint16: Uint16Array, int16: Int16Array, uint8: Uint8Array };
 
 export async function loadModel(progress) {
@@ -20,18 +21,7 @@ export async function loadModel(progress) {
     at += value.length;
     progress(at / meta.bytes);
   }
-  const model = new Model(meta, bytes.buffer);
-  if (meta.skin) model.skin = Object.fromEntries(await Promise.all(Object.entries(meta.skin).map(async ([name, file]) => [name, await dots(file)])));
-  return model;
-}
-// The dots of a picture file, exactly as they are in it.
-async function dots(file) {
-  const answer = await fetch(file);
-  if (!answer.ok) throw new Error(`${file} is missing.`);
-  const image = await createImageBitmap(await answer.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const paper = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true });
-  paper.drawImage(image, 0, 0);
-  return paper.getImageData(0, 0, image.width, image.height);
+  return new Model(meta, bytes.buffer);
 }
 
 // 3x3 matrices are arrays of nine numbers, row by row.

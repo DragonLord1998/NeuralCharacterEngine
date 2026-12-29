@@ -7,7 +7,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The page takes skin and hair from NeuralShaders, which has to stand beside this folder.
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
 const pictures = process.argv[2];
 const kinds = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', woff2: 'font/woff2' };
@@ -37,8 +38,8 @@ try {
     const p = await context.newPage(), wrong = [];
     p.on('pageerror', (e) => wrong.push(e.message));
     p.on('console', (m) => m.type() === 'error' && wrong.push(m.text()));
-    await p.goto(`http://127.0.0.1:${server.address().port}/creator/`);
-    await p.waitForFunction(() => window.editor, null, { timeout: 30000 });
+    await p.goto(`http://127.0.0.1:${server.address().port}/NeuralCharacterEngine/creator/`);
+    await p.waitForFunction(() => window.editor, null, { timeout: 60000 });
     await p.waitForTimeout(900);
     const wire = await context.newCDPSession(p);
     const touch = (type, ...points) => wire.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });

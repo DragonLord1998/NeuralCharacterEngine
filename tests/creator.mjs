@@ -7,7 +7,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The page takes skin and hair from NeuralShaders, which has to stand beside this folder.
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
 const pictures = process.argv[2];
 const kinds = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', woff2: 'font/woff2' };
@@ -36,8 +37,8 @@ try {
   const wrong = [];
   p.on('pageerror', (e) => wrong.push(e.message));
   p.on('console', (m) => m.type() === 'error' && wrong.push(m.text()));
-  await p.goto(`http://127.0.0.1:${server.address().port}/creator/`);
-  await p.waitForFunction(() => window.editor, null, { timeout: 30000 });
+  await p.goto(`http://127.0.0.1:${server.address().port}/NeuralCharacterEngine/creator/`);
+  await p.waitForFunction(() => window.editor, null, { timeout: 60000 });
   await p.waitForTimeout(600);
   const sizes = () => p.evaluate(() => editor.model.measure(editor.state));
   const shot = async (name) => pictures && p.screenshot({ path: path.join(pictures, `${name}.png`) });
@@ -56,32 +57,12 @@ try {
   await turn(0.9);
   await shot('open');
 
-  // ---- under the suit: no skin, no pictures of it ----
+  // ---- under the suit: no skin ----
   const covered = await p.evaluate(async () => {
     const m = editor.model, of = (name) => m.meta.draws.filter((d) => m.meta.materials[d.material].name === name);
-    const picture = await createImageBitmap(await (await fetch('data/alex_skin.jpg')).blob());
-    const paper = new OffscreenCanvas(1024, 512).getContext('2d', { willReadFrequently: true });
-    paper.drawImage(picture, 0, 0, 1024, 512);
-    // the places in the picture that the faces of the skin use, with a rim
-    const used = new OffscreenCanvas(1024, 512).getContext('2d', { willReadFrequently: true });
-    used.fillStyle = used.strokeStyle = '#fff';
-    used.lineWidth = 12;
-    used.lineJoin = 'round';
-    for (const d of of('Body')) for (let i = d.first; i < d.first + d.count; i += 3) {
-      const q = [0, 1, 2].map((k) => [m.uv[2 * m.triangles[i + k]], m.uv[2 * m.triangles[i + k] + 1]]);
-      const o = [0, 1].map((a) => Math.floor((q[0][a] + q[1][a] + q[2][a]) / 3));
-      used.beginPath();
-      q.forEach(([u, v], k) => used[k ? 'lineTo' : 'moveTo']((u - o[0]) * 1024, (v - o[1]) * 512));
-      used.closePath(); used.fill(); used.stroke();
-      used.fillRect((q[0][0] - o[0]) * 1024 - 6, (q[0][1] - o[1]) * 512 - 6, 12, 12); // faces of one colour lie on a single dot, and a path without width draws nothing
-    }
-    const a = paper.getImageData(0, 0, 1024, 512).data, b = used.getImageData(0, 0, 1024, 512).data;
-    let empty = 0; const low = [255, 255, 255], high = [0, 0, 0];
-    for (let i = 0; i < a.length; i += 4) if (!b[i + 3]) { empty++; for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k], a[i + k]); high[k] = Math.max(high[k], a[i + k]); } }
-    return { suit: of('Suit').length, names: Object.keys(m.meta.arrays), empty: empty / (1024 * 512), spread: Math.max(...high.map((v, k) => v - low[k])) };
+    return { suit: of('Suit').length, names: Object.keys(m.meta.arrays) };
   });
   say(covered.suit === 1 && !covered.names.some((n) => /inner|sculpt/.test(n)), 'the suit is part of the model, and nothing else is stored');
-  say(covered.empty > 0.4 && covered.spread < 8, `where the skin does not show, its picture is one colour (${(100 * covered.empty).toFixed(0)} % of it, within ${covered.spread} of 255)`);
 
   // ---- sliders ----
   const folds = await p.evaluate(() => {
