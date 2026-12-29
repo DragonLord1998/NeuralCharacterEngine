@@ -52,7 +52,9 @@ const secret = {
   'the computer': hostname(),
   'this folder': path.resolve(root),
 };
+// GitHub's own runners name the address of GitHub, which NumPy and Python name as well: it says nothing about anybody
 for (const [name, value] of Object.entries(process.env)) {
+  if (value === 'https://github.com') continue;
   const place = value.includes('/') && !/^\/(usr|bin|sbin|lib|etc|tmp|dev)(\/[^:]*)?$/.test(value) && !(anyone && value === home);
   if (value.length > 5 && (place || /key|token|secret|pass|auth/i.test(name))) secret[`$${name}`] = value;
 }
