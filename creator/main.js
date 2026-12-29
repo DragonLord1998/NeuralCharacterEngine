@@ -1,10 +1,10 @@
-import { loadModel, add, sub, scale, dot, cross, unit, norm } from './model.js';
+import { loadModel, EYES, ONCE, add, sub, scale, dot, cross, unit, norm } from './model.js';
 import { createGpu } from './gpu.js';
 import { Pull } from './pull.js';
 import { Panel } from './panel.js';
 import { Bend } from './bend.js';
 import { Soft, hopping } from './soft.js';
-import { Hair } from './hair.js';
+import { loadFigure } from './figure.js';
 import { Touch, isTouch } from './touch.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -24,7 +24,7 @@ let origin = null;               // the shape the editor starts with, and Reset 
 let past = [], future = [];
 let panel, held = null;          // the sliders; the figure from before one was moved
 let morph = null;                // another shape being taken on: {from, shift, began, done}
-let soft, hair = null, hop = null;  // the flesh; the hair; when a hop began
+let soft, hop = null;            // the flesh; when a hop began
 const brush = { does: 'paint', strength: 0.6 };
 let radius = 80;                 // of the ring, in pixels
 let hover = null;                // {spot, at, joint, home, can}
@@ -109,6 +109,7 @@ function ask(...what) {
   if (!waiting) { waiting = true; requestAnimationFrame(frame); }
 }
 
+const LIGHT = { colour: [1.72, 1.64, 1.52], around: [0.32, 0.325, 0.34] };  // as in the cloth designer
 const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
 const sceneData = new Float32Array(76);
 function frame() {
@@ -128,22 +129,21 @@ function frame() {
   const reshaping = morph || (action?.pull && tool !== 'pose');
   const swayed = !reshaping && soft.step(shown, frame.swayed ? (now - frame.swayed) / 1000 : 1 / 60);
   frame.swayed = swayed ? now : 0;
-  if (swayed || soft.fresh) { gpu.flesh(soft.out); soft.fresh = false; }
-  // Hair answers to the head, and to the body it lies on.
-  if (hair) {
-    if (dirty.form) hair.reshape();
-    if (dirty.pose || leap || landed || swayed) hair.wake();
-    hair.step(shown, frame.blown ? (now - frame.blown) / 1000 : 1 / 60, soft);
-    frame.blown = hair.awake ? now : 0;
-    if (hair.fresh) { gpu.threads.put(hair.points, hair.turns, hair.middle()); hair.fresh = false; }
-  }
   const surface = dirty.form || dirty.pose || swayed || leap || landed || joints.join() !== frame.joints;
-  if (surface || morph) { gpu.build(shown, { form: dirty.form || !!morph }, joints); frame.joints = joints.join(); }
+  if (swayed || soft.fresh) { gpu.flesh(soft.out); soft.fresh = false; }
+  const { figure } = gpu, carried = slide.join();
+  dress();
+  if (surface || morph || carried !== frame.carried) {
+    if (surface || morph) gpu.build(shown, { form: dirty.form || !!morph }, joints);
+    figure.pose(shown, slide, dirty.form || !!morph);
+    Object.assign(frame, { joints: joints.join(), carried });
+  }
+  if (swayed) figure.sway((v) => soft.carried([[v, 1]]));
 
   const { right, back } = axes();
   const forward = unit([back[0], 0, back[2]]);
   const place = (x, y, z) => unit(add(add(scale(right, x), scale(forward, z)), [0, y, 0]));
-  const sun = place(-0.62, 0.85, 0.72);
+  const sun = place(-0.62, 0.78, 0.72);
   // The shadow map covers what the camera sees, so shadows stay crisp up close.
   const span = Math.min(Math.max(0.16, camera.distance * Math.tan(FIELD / 2) * Math.max(canvas.clientHeight, canvas.clientWidth) / stage().height * 1.05), 1.7);
   const lx = unit(cross([0, 1, 0], sun)), ly = cross(sun, lx);
@@ -156,11 +156,15 @@ function frame() {
   const reach = pulling ? action.reach : hover ? radius * perPixel(hover.at) : 0;
   sceneData.set([reach || 1, pulling ? 0.55 : 1, held.length && !action?.turn ? (tool === 'pose' ? 2 : tool === 'softness' ? 3 : 1) : 0, 0], 52);
   sceneData.set([...place(0.75, 0.2, 0.6), tool !== 'softness' ? 0 : leap || action?.grab ? 0.45 : 1, ...place(0.6, 0.5, -0.8), 0, ...state.skin, ...linear(state.eyes), 0, ...model.gaze(state)], 56);
-  gpu.draw(sceneData, { castShadow: true, pixels: hair && [Math.max(1e-5, perPixel(add(hair.middle(), slide))) * canvas.clientHeight / canvas.height, span / 1024] });
+  // Time goes on for the hair only while pictures follow one another.
+  const moves = figure.drawn.hair?.moves, dt = frame.last ? Math.min(0.1, (now - frame.last) / 1000) : 1 / 60;
+  gpu.draw(sceneData, { view: sceneData.slice(0, 16), eye: eye(), dt, time: now / 1000, height: canvas.height, light: { ...LIGHT, to: sun } });
+  const swinging = moves && !moves.still;
   dirty.form = dirty.pose = dirty.view = false;
   if (morph?.done === 1) { morph = null; refreshHover(); }
   if (landed) refreshHover();
-  if (action?.stale || morph || leap || (soft.awake && !reshaping) || hair?.awake) ask('view');
+  if (action?.stale || morph || leap || (soft.awake && !reshaping) || swinging) ask('view');
+  frame.last = waiting ? now : 0;
   frame.count = (frame.count || 0) + 1;
   marks();
 }
@@ -404,7 +408,7 @@ canvas.addEventListener('pointerdown', async (e) => {
   canvas.focus({ preventScroll: true });
   flight++;
   if (morph) { morph.began = -1e9; frame(); }
-  if (hop !== null) { hop = null; soft.jump(); hair?.jump(); ask('pose'); frame(); }
+  if (hop !== null) { hop = null; soft.jump(); gpu.figure.comb(); ask('pose'); frame(); }
   const a = action = { id: e.pointerId, x: e.offsetX, y: e.offsetY, startX: e.offsetX, startY: e.offsetY, began: performance.now(), touch: e.pointerType === 'touch' };
   if (e.button === 1 || (e.button === 2 && e.shiftKey)) { a.pan = true; return; }
   if (e.button === 2) { a.turn = true; return; }
@@ -537,9 +541,8 @@ function buttons() {
 }
 function restore(next) {
   const painted = next.softness !== state.softness || FEELS.some((id) => next[id] !== state[id]);
-  if (hair && next.hair !== state.hair) hair.stiffen(next.hair);
   state = next; morph = null; hop = null;
-  soft.jump(); hair?.jump();
+  soft.jump(); gpu.figure.comb();
   if (painted) touch();
   buttons(); remember(); ask('form', 'view'); refreshHover();
 }
@@ -578,7 +581,6 @@ function reset() {
 
 function jumpUp() {
   if (action || morph || hop !== null) return;
-  if (!hair && !state.softness.some((v) => v)) return say('Nothing is soft yet. Paint a part first.');
   hop = performance.now(); hover = null;
   ask('pose');
 }
@@ -607,8 +609,16 @@ function stiffen(value) {
   if (morph) { passing(1); morph = null; }
   held ??= state;
   state = { ...copy(state), hair: value };
-  hair.stiffen(value);
   panel.show(state); hands?.draw(); ask('view');
+}
+// Skin, eyes and hair as the figure has them. The sliders start at how Alex looks everywhere.
+function dress() {
+  const { drawn } = gpu.figure, [tan, red, shine, pores] = state.skin, key = [state.skin, state.eyes, state.hair].join();
+  if (key === dress.last) return;
+  dress.last = key;
+  drawn.look({ tone: Math.max(0, Math.min(1, drawn.tone + 0.2 * tan)), oil: 0.35 * shine, pores, iris: state.eyes });
+  drawn.values({ blood: red });
+  drawn.hair?.look({ stiffness: state.hair });
 }
 // How the skin looks. i: which of browner, redder, shine, pores; 4 is the colour of the eyes.
 function paintSkin(i, value) {
@@ -654,7 +664,7 @@ function sculptedText(shift) {
   }
   return written.get(shift);
 }
-const pack = (s) => JSON.stringify({ model: 'Alex', sliders: Object.fromEntries(model.meta.sliders.map((q, i) => [q.name, s.identity[i]])), points: model.vertices, rotations: Array.from({ length: model.J }, (_, j) => [...s.rotations.subarray(3 * j, 3 * j + 3)]), translation: s.translation, ...(hair && { hair_stiffness: s.hair }), skin: s.skin, eyes: s.eyes, ...(s.softness.some((v) => v) && { softness: btoa(Array.from(s.softness, (v) => String.fromCharCode(v)).join('')), overall_softness: s.give, weight: s.weight, bust_softness: s.bust }), ...(s.sculpted && sculptedText(s.sculpted)) });
+const pack = (s) => JSON.stringify({ model: 'Alex', sliders: Object.fromEntries(model.meta.sliders.map((q, i) => [q.name, s.identity[i]])), points: model.vertices, rotations: Array.from({ length: model.J }, (_, j) => [...s.rotations.subarray(3 * j, 3 * j + 3)]), translation: s.translation, hair_stiffness: s.hair, skin: s.skin, eyes: s.eyes, ...(s.softness.some((v) => v) && { softness: btoa(Array.from(s.softness, (v) => String.fromCharCode(v)).join('')), overall_softness: s.give, weight: s.weight, bust_softness: s.bust }), ...(s.sculpted && sculptedText(s.sculpted)) });
 function unpack(text) {
   const d = JSON.parse(text), fresh = model.neutral();
   const right = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
@@ -671,7 +681,7 @@ function unpack(text) {
   };
   if (d.hair_stiffness >= 0) fresh.hair = d.hair_stiffness;
   if (right(d.skin, 4)) fresh.skin = d.skin;
-  if (/^#[0-9a-f]{6}$/i.test(d.eyes)) fresh.eyes = d.eyes;
+  if (/^#[0-9a-f]{6}$/i.test(d.eyes)) fresh.eyes = d.eyes === ONCE ? EYES : d.eyes;
   if (d.softness) {
     fresh.softness = moved(Uint8Array.from(atob(d.softness), (c) => c.charCodeAt(0)), 1);
     if (fresh.softness.length !== model.vertices) throw new Error('softness');
@@ -709,8 +719,9 @@ async function exportObj() {
   const p = await gpu.surface(), q = model.faces, lines = ['# Alex, metres, y up\no figure\n'];
   for (const v of model.first) lines.push(`v ${p[3 * v].toFixed(6)} ${p[3 * v + 1].toFixed(6)} ${p[3 * v + 2].toFixed(6)}\n`);
   for (let i = 0; i < q.length; i += 4) if (!model.old_hair?.[i / 4]) lines.push(`f ${Array.from(q.subarray(i, i + 4)).filter((v) => v >= 0).map((v) => v + 1).join(' ')}\n`);
+  const hair = await gpu.strands(14000);
   if (hair) {  // strands as lines
-    const s = await gpu.threads.read(), n = hair.meta.strand_points, first = model.first.length + 1;
+    const { points: s, along: n } = hair, first = model.first.length + 1;
     lines.push('o hair\n');
     for (let i = 0; i < s.length; i += 3) lines.push(`v ${s[i].toFixed(5)} ${s[i + 1].toFixed(5)} ${s[i + 2].toFixed(5)}\n`);
     for (let i = 0; i < s.length / 3; i += n) lines.push(`l ${Array.from({ length: n }, (_, k) => first + i + k).join(' ')}\n`);
@@ -771,6 +782,7 @@ async function start() {
     stop('This browser has WebGPU switched off', 'In Firefox, open <code>about:config</code>, set <code>dom.webgpu.enabled</code> to true, and reload this page.', 'Chrome, Edge and Safari 26 or later have it on.');
     return;
   }
+  const coming = loadFigure(); coming.catch(() => {});  // asked for at once; whether it came shows below
   model = await loadModel((done) => notice.style.setProperty('--done', `${done * 100}%`));
   state = model.sent();
   origin = { identity: Float64Array.from(state.identity), sculpted: state.sculpted };
@@ -782,10 +794,10 @@ async function start() {
     localStorage.setItem('alex_body', body);
   } catch (error) { console.error(error); /* go on with the body it starts with */ }
   try {
-    if (model.meta.hair) { hair = new Hair(model); hair.stiffen(state.hair); }
-    gpu = await createGpu(canvas, model, hair, (why) => { gpu = null; stop('The graphics card stopped responding', 'Reload the page to go on. Your figure is kept.', why); });
+    gpu = await createGpu(canvas, model, coming, (why) => { gpu = null; stop('The graphics card stopped responding', 'Reload the page to go on. Your figure is kept.', why); });
   } catch (error) {
     console.error(error);
+    if (!await coming.then(() => true, () => false)) return stop('Alex could not be loaded', 'Check the connection and reload.');
     stop('The graphics card cannot be reached', 'WebGPU is on, but no graphics card answered. Close other tabs and reload.');
     return;
   }
@@ -807,6 +819,6 @@ async function start() {
   }
   choose('shape');
   // For checks from the console.
-  window.editor = { become, unpack, slider, sliderDone, size, stiffen, paintSkin, pack, soft, hair, brush, seenAt, touch, model, gpu, camera, frame, get state() { return state; }, set state(s) { state = s; ask('form', 'view'); }, get action() { return action; }, get hover() { return hover; }, choose, view, ask, toScreen, whereIs, unpack };
+  window.editor = { become, unpack, slider, sliderDone, size, stiffen, paintSkin, pack, soft, brush, seenAt, touch, model, gpu, camera, frame, get state() { return state; }, set state(s) { state = s; ask('form', 'view'); }, get action() { return action; }, get hover() { return hover; }, choose, view, ask, toScreen, whereIs, unpack };
 }
 start().catch((error) => { console.error(error); stop('The editor could not start', error.message); });

@@ -40,7 +40,7 @@ Everything it can do, and how it works, is in [docs/engine.md](docs/engine.md). 
 
 ## Character creator
 
-<https://dragonlord1998.github.io/NeuralCharacterEngine/creator/> shapes Alex in the browser: 46 sliders for body and face, sizes in cm to type in, poses by pulling a hand or a foot, softness to paint, skin, eyes and hair. Figures are saved as files, and the surface goes to other programs as OBJ. Alex always wears the suit there. It needs WebGPU. What is in the folder: [creator/README.md](creator/README.md). On an iPhone there is a tape measure under the thumb, on an iPad a panel with all sliders of a region: [how it works](creator/README.md#on-an-iphone-and-an-ipad).
+<https://dragonlord1998.github.io/NeuralCharacterEngine/creator/> shapes Alex in the browser: 46 sliders for body and face, sizes in cm to type in, poses by pulling a hand or a foot, softness to paint, skin, eyes and hair. Figures are saved as files, and the surface goes to other programs as OBJ. Alex always wears the suit there. Skin, eyes and hair are drawn by [NeuralShaders](https://github.com/DragonLord1998/NeuralShaders), so Alex looks the same there as in the flat and in the cloth designer. It needs WebGPU. What is in the folder: [creator/README.md](creator/README.md). On an iPhone there is a tape measure under the thumb, on an iPad a panel with all sliders of a region: [how it works](creator/README.md#on-an-iphone-and-an-ipad).
 
 ## Completed
 
