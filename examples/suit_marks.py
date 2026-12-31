@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, minimum_filter1d
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 EDGE, STEPS = 55, 10  # the mark on the edge of a zone, and how much it grows with every cm away from it; less is inside
@@ -124,6 +126,16 @@ def evened(points, faces, normals, some):
     return normals
 
 
+def islands(points, faces, skin, mark):
+    """between two zones a strip can be left that touches no real skin: it stays suit as well"""
+    one = np.unique(np.round(points * 1e5).astype(int), axis=0, return_inverse=True)[1].ravel()
+    e = np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]))
+    a, b = e[(mark[e] > EDGE).all(1)].T
+    piece = connected_components(coo_matrix((np.ones(len(a)), (one[a], one[b])), (one.max() + 1,) * 2), directed=False)[1][one]
+    hem = cKDTree(skin).query(points)[0] < 1e-5
+    mark[(mark > EDGE) & ~np.isin(piece, piece[hem])] = EDGE
+
+
 def main(path):
     data = bytearray(Path(path).read_bytes())
     size = struct.unpack("<I", data[12:16])[0]
@@ -147,6 +159,7 @@ def main(path):
     x, normals, marks = (read(parts["suit"]["attributes"][k]) for k in ("POSITION", "NORMAL", "_MARKS"))
     skin, theirs = (read(parts["skin"]["attributes"][k]) for k in ("POSITION", "NORMAL"))
     marks[:, 3] = covered(x, read(parts["suit"]["indices"]).reshape(-1, 3).astype(int), joints, SEEN[Path(path).stem])
+    islands(x, read(parts["suit"]["indices"]).reshape(-1, 3).astype(int), skin, marks[:, 3])
     normals[:] = like_the_skin(x, normals, skin, theirs)
 
     every, tris = np.concatenate((x, skin)), [read(parts[k]["indices"]).reshape(-1, 3).astype(int) for k in ("suit", "skin")]
