@@ -26,7 +26,7 @@ Alex looks here as everywhere in the series: skin, eyes, lashes, brows, hair and
 - `figure.js` hands that shape to the character of NeuralShaders, point by point, for every picture. The hair is that of NeuralShaders too, and moves when Alex does.
 - `examples/alex.glb` and `data/alex.bin` are the same body. If one gets a new shape, the other has to be made from it again.
 
-`cover.webp`, the picture for other pages, is saved, so it has to be made anew when Alex looks different.
+`cover.webp`, the picture for other pages, is saved, so it has to be made anew when Alex looks different. It is the page at 800 x 800 with two pixels for each, scaled down, with `editor.camera` at target 0, 1.553, 0, distance 0.945, yaw 0.35, pitch 0.04. Last made on 2027-01-01, with a root for each hair.
 
 ## What it holds
 
