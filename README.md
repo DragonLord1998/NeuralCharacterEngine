@@ -180,7 +180,7 @@ Seven repos that fit together. Each one is meant to work alone, and all of them 
 
 ## Characters
 
-**Alex**, `examples/alex.glb`, is by [DragonLord1998](https://github.com/DragonLord1998), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): use it for anything, but name the author. The head is a changed version of the head of [GNM](https://github.com/google/GNM) by Google (Apache License 2.0), and the skin picture was made with the help of an image generator.
+**Alex**, `examples/alex.glb`, is by [DragonLord1998](https://github.com/DragonLord1998), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): use it for anything, but name the author. The head is a changed version of the head of [GNM](https://github.com/google/GNM) by Google (Apache License 2.0), and the skin picture was made with the help of an image generator. Since 1 January 2027 Alex has fuller legs, after tailored pictures of this figure: 50 cm around the thigh and 37 cm around the calf; before it was 42 and 30. NeuralBody's `train/legs.py` shapes both files, `examples/alex.glb` and `creator/data/`.
 
 **Sam**, `examples/sam.glb`, is an average adult, free for any use (CC0). `examples/make_sam.py` makes it from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman), which is CC0 too.
 
