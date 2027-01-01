@@ -13,6 +13,7 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Walls and furniture count: nobody goes through them, and nobody lies between them for longer than five seconds
 - [x] The same engine in a web page, in WebAssembly, with a test that compares both
 - [x] Two example characters, Alex and Sam, in smooth suits
+- [x] Alex has fuller legs: thigh 50 cm around instead of 42, calf 37 instead of 30. In the creator they belong to the body itself, and every slider stands where it stood
 - [x] Alex's breasts hang 6 cm lower, in the shape that the slow simulation of NeuralBody left them in; in the creator the slider for their size carries it, so small ones hang less
 - [x] Alex with a fuller shape; both characters say how far the suit lies from what always stays covered, so that skin can be drawn under a dress
 - [x] Movements at another speed or again and again, and hold taken of somebody with a mouse or a finger
