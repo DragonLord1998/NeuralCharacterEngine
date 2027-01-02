@@ -89,11 +89,11 @@ The call was tested in Chromium and in WebKit, the engine of Safari, both withou
 
 ## Measured
 
-By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. The two characters are of different makers and have different skeletons; both are 1.66 m tall.
+By `python tests/test_engine.py`, on a laptop with an Intel Core i3-8130U (2 cores, 2018) that had other work to do at the same time. The two characters are of different makers and have different skeletons; both are 1.66 m tall. Alex's weight is that of the body since 1 January 2027, whose legs are fuller; it was 44.7 kg before. The other figures for Alex were measured before that change.
 
 | | Alex | Sam |
 | --- | --- | --- |
-| Weight, from the volume of the closed skin at 985 kg/m³ | 44.7 kg | 52.4 kg |
+| Weight, from the volume of the closed skin at 985 kg/m³ | 50.3 kg | 52.4 kg |
 | Stands for 20 s: feet move | 0.0 mm | 0.0 mm |
 | The same by its own strength in the physics, held by a hand that does not pull: feet, head | 0.9 mm, 3 mm | 1.3 mm, 8 mm |
 | Pushed at the chest for 0.15 s from 8 directions, held: 150 N, 300 N, 450 N. The others fell | 8, 5, 0 of 8 | 8, 8, 2 of 8 |
